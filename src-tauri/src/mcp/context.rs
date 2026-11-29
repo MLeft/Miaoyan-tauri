@@ -46,11 +46,13 @@ pub fn ok(value: serde_json::Value) -> CallToolResult {
     )])
 }
 
+pub type ConfigListener = Arc<dyn Fn(&AppConfig) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct McpContext {
     pub persistence: Arc<Persistence>,
     pub config_dir: PathBuf,
-    pub emitter: Option<tauri::AppHandle>,
+    pub listener: Option<ConfigListener>,
 }
 
 impl McpContext {
@@ -68,8 +70,8 @@ impl McpContext {
             .map_err(|error| ToolError::new("ConfigUnavailable", error.to_string()))?;
         storage::write_atomic(&self.config_path(), content)
             .map_err(|error| ToolError::new("ConfigUnavailable", error.to_string()))?;
-        if let Some(app) = &self.emitter {
-            let _ = tauri::Emitter::emit(app, "miaoyan://config-changed", config);
+        if let Some(listener) = &self.listener {
+            listener(config);
         }
         Ok(())
     }
@@ -96,13 +98,18 @@ impl McpContext {
         crate::services::trash::TrashStore::new(self.config_dir.join("trash"))
     }
 
+    #[cfg(not(test))]
     pub fn from_app(app: &tauri::AppHandle) -> Self {
         use tauri::Manager;
         let persistence = app.state::<Arc<Persistence>>().inner().clone();
+        let handle = app.clone();
+        let listener: ConfigListener = Arc::new(move |config| {
+            let _ = tauri::Emitter::emit(&handle, "miaoyan://config-changed", config);
+        });
         Self {
             persistence,
             config_dir: storage::get_config_dir(),
-            emitter: Some(app.clone()),
+            listener: Some(listener),
         }
     }
 }
