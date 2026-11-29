@@ -69,7 +69,8 @@ src/components/settings/AgentSettings.tsx
 ### 3.2 依赖
 
 - `rmcp = "3.9"`，features：`server`、`macros`、`transport-streamable-http-server`（默认 features 已含 server/macros）。
-- `hyper = { version = "1", features = ["server", "http1"] }`、`hyper-util = { version = "0.1", features = ["server", "tokio"] }`、`http-body-util = "0.1"`、`tokio-util = "0.7"`。这些版本已在 `Cargo.lock` 中（作为 reqwest 的传递依赖存在）。
+- `axum = "0.8"`（基于 hyper 1，提供 `serve`、路由与 `middleware::from_fn_with_state`），其传递依赖 hyper/tower 已存在于 `Cargo.lock`。
+- `tokio-util` 已在 `Cargo.lock` 中（`CancellationToken`）。
 - 无新增 npm 依赖。
 
 ### 3.3 数据与状态
@@ -186,20 +187,22 @@ MCP `initialize` 返回的 instructions 包含：
 
 - 开关「启用本地 MCP 服务」→ `mcp_set_enabled`；
 - 状态行：运行中（端点）/ 已停止 / 启动失败（错误信息）；组件挂载与操作后刷新；
-- Token 掩码展示 + 「重新生成」（确认后 `mcp_rotate_token`）；
+- Token 不直接展示（避免肩窥），只通过「复制 MCP 客户端配置」提供；支持「重新生成」。
 - 「复制 MCP 客户端配置」：写入剪贴板
 
 ```json
 {
   "mcpServers": {
     "miaoyan": {
-      "type": "http",
+      "type": "streamable-http",
       "url": "http://127.0.0.1:27123/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
 ```
+
+（Qoder / Claude Code 使用 `streamable-http`；Cursor 等客户端若要求 `http`，仅替换 `type` 值。）
 
 - 安全说明：仅本机监听；笔记写入进回收站；设置仅白名单。
 - 新增 i18n key（en / zh-Hans / zh-Hant / es / ja 同步，`i18n-parity` 测试约束）。
