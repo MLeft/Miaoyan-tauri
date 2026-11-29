@@ -576,6 +576,9 @@ mod atomic_windows {
 }
 
 pub fn get_config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("MIAOYAN_CONFIG_DIR") {
+        return PathBuf::from(dir);
+    }
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("miaoyan")

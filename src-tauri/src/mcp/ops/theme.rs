@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::mcp::context::{ToolError, ToolResult};
 use crate::mcp::theme_catalog::{self, ThemeDefinition};

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::json;
 use walkdir::WalkDir;
 
 use crate::mcp::context::{ToolError, ToolResult};

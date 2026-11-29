@@ -6,7 +6,7 @@ pub mod service;
 pub mod settings_spec;
 pub mod theme_catalog;
 
-pub use context::{McpContext, ToolError, ToolResult};
+pub use context::McpContext;
 
 #[cfg(not(test))]
 use crate::services::storage;
@@ -205,7 +205,5 @@ pub async fn mcp_rotate_token(
 }
 
 #[cfg(not(test))]
-pub use lifecycle::{
-    autostart, ensure_token, is_enabled, start, status, stop, McpState, McpStatus, PORT,
-};
+pub use lifecycle::{autostart, McpState, McpStatus};
 

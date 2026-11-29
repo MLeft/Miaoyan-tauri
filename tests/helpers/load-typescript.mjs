@@ -35,6 +35,10 @@ export function createTypeScriptLoader({ invoke, setTimeout, clearTimeout, windo
       } };
       if (id.startsWith('.')) {
         const target = resolve(dirname(filename), id);
+        if (target.endsWith('.json') && existsSync(target)) {
+          const parsed = JSON.parse(readFileSync(target, 'utf8'));
+          return { __esModule: true, default: parsed };
+        }
         for (const candidate of [target, `${target}.ts`, resolve(target, 'index.ts')]) {
           if (existsSync(candidate) && candidate.endsWith('.ts')) return load(candidate);
         }

@@ -169,7 +169,7 @@ Start-Process "$env:LOCALAPPDATA\MiaoYan\miaoyan.exe"
 
 ### 6.1 本地 Studio MCP（v1.0.46+）
 
-- 入口：`src-tauri/src/mcp/`。`rmcp 3.9`（Streamable HTTP）+ `axum 0.8`；仅监听 `127.0.0.1:27123/mcp`，Bearer token 存 `config_dir/mcp-token`，开关状态存 `mpc.json`（不写入 AppConfig）。
+- 入口：`src-tauri/src/mcp/`。`rmcp 3.9`（Streamable HTTP）+ `axum 0.8`；仅监听 `127.0.0.1:27123/mcp`，Bearer token 存 `config_dir/mcp-token`，开关状态存 `mcp.json`（不写入 AppConfig）。
 - 笔记写入必须走与 UI 共享的 `Arc<Persistence>`（`AppHandle::state`），保证版本历史、冲突检测、回收站一致；删除先 `TrashStore::capture` 再 `Persistence::delete`。
 - 设置写入只允许 `shared/settings-spec.json` 的 `mcpWritable`，写后 emit `miaoyan://config-changed`；`McpContext` 只持有 listener 回调，不持有 `AppHandle`（测试二进制会被 GUI 依赖拖挂，见 pitfalls #16）。
 - 内置主题来自 `src-tauri/assets/theme-catalog.json`，由 `node scripts/theme-catalog.mjs` 从 TS presets 生成；`tests/theme-catalog.test.mjs` 防止漂移。

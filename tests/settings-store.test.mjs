@@ -169,3 +169,15 @@ test('a deliberate editor font choice is never overwritten', async () => {
   assert.equal(store.getState().config.editor_font_family, 'Courier New');
   assert.equal(writes, 0);
 });
+
+test('external config updates apply without saving or resetting drafts', async () => {
+  const writes = [];
+  const { store } = createSettings(async (command, args) => { writes.push([command, args]); });
+  store.setState({ draftConfig: { ...store.getState().config, theme: 'dark' } });
+  store.getState().applyExternalConfig({ ...store.getState().config, language: 'ja', theme_id: 'apple' });
+  assert.equal(store.getState().config.language, 'ja');
+  assert.equal(store.getState().config.theme_id, 'apple');
+  assert.equal(store.getState().draftConfig.theme, 'dark');
+  const saves = writes.filter(([command]) => command === 'save_config');
+  assert.equal(saves.length, 0);
+});

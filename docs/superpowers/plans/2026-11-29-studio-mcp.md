@@ -38,7 +38,7 @@
 - Consumes: 现有 `defaultConfig`（键集合以 store 初始状态为准）。
 - Produces: `shared/settings-spec.json`（Rust `include_str!` 直接读取）；`numericSettings`/`choiceSettings` 从该文件派生。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `tests/settings-spec.test.mjs`:
 
@@ -84,12 +84,12 @@ test('mcp writable and blocked lists are disjoint and refer to real keys', () =>
 });
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `node --test tests/settings-spec.test.mjs`
 Expected: FAIL（`shared/settings-spec.json` 不存在，读取抛错）。
 
-- [ ] **Step 3: 创建共享契约**
+- [x] **Step 3: 创建共享契约**
 
 Create `shared/settings-spec.json`:
 
@@ -130,7 +130,7 @@ Create `shared/settings-spec.json`:
 }
 ```
 
-- [ ] **Step 4: 前端改为从契约派生**
+- [x] **Step 4: 前端改为从契约派生**
 
 在 `src/stores/settings-store.ts` 顶部加入：
 
@@ -145,7 +145,7 @@ const numericSettings = settingsSpec.numeric as Partial<Record<keyof AppConfig, 
 const choiceSettings = settingsSpec.choices as Partial<Record<keyof AppConfig, string[]>>;
 ```
 
-- [ ] **Step 5: 测试加载器支持 JSON 导入**
+- [x] **Step 5: 测试加载器支持 JSON 导入**
 
 在 `tests/helpers/load-typescript.mjs` 的 `require` 相对路径分支中，`.ts` 候选之前加入：
 
@@ -161,12 +161,12 @@ const choiceSettings = settingsSpec.choices as Partial<Record<keyof AppConfig, s
 
 （保持原有 `if (id.startsWith('.'))` 结构时，把 JSON 分支插到其第一行。）
 
-- [ ] **Step 6: 运行测试确认通过**
+- [x] **Step 6: 运行测试确认通过**
 
 Run: `node --test tests/settings-spec.test.mjs tests/settings-store.test.mjs`
 Expected: PASS（两组测试都通过）。
 
-- [ ] **Step 7: 提交（仅纯新增文件）**
+- [x] **Step 7: 提交（仅纯新增文件）**
 
 ```bash
 git add shared/settings-spec.json tests/settings-spec.test.mjs
@@ -188,7 +188,7 @@ git commit -m "test: share settings spec between store and MCP"
 - Consumes: `src/theme/presets.ts` 的 `BUILTIN_THEMES`。
 - Produces: `src-tauri/assets/theme-catalog.json`，结构 `{ "generated_from": "src/theme/presets.ts", "themes": ThemeDefinition[] }`；Rust 侧 `include_str!` 读取。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `tests/theme-catalog.test.mjs`:
 
@@ -216,12 +216,12 @@ test('catalog carries the three built-in themes with full token maps', async () 
 });
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `node --test tests/theme-catalog.test.mjs`
 Expected: FAIL（`scripts/theme-catalog.mjs` 不存在）。
 
-- [ ] **Step 3: 实现生成脚本**
+- [x] **Step 3: 实现生成脚本**
 
 Create `scripts/theme-catalog.mjs`:
 
@@ -255,17 +255,17 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 }
 ```
 
-- [ ] **Step 4: 生成资产**
+- [x] **Step 4: 生成资产**
 
 Run: `node scripts/theme-catalog.mjs`
 Expected: 输出 `wrote src-tauri/assets/theme-catalog.json (3 themes)`。
 
-- [ ] **Step 5: 运行测试确认通过**
+- [x] **Step 5: 运行测试确认通过**
 
 Run: `node --test tests/theme-catalog.test.mjs`
 Expected: PASS。
 
-- [ ] **Step 6: 提交（纯新增）**
+- [x] **Step 6: 提交（纯新增）**
 
 ```bash
 git add scripts/theme-catalog.mjs src-tauri/assets/theme-catalog.json tests/theme-catalog.test.mjs
@@ -284,7 +284,7 @@ git commit -m "feat: generate built-in theme catalog for MCP"
 - Consumes: 现有 `Persistence`（`services::persistence`）。
 - Produces: 受管状态类型 `Arc<Persistence>`；此后 MCP 通过 `app.state::<Arc<Persistence>>().inner().clone()` 共享同一实例。命令签名对外不变（invoke 参数不变）。
 
-- [ ] **Step 1: 写失败测试（编译级约束）**
+- [x] **Step 1: 写失败测试（编译级约束）**
 
 在 `src-tauri/src/mcp/` 尚未创建前，先在 `src-tauri/src/lib.rs` 的同级新增测试不方便；改为用一个临时断言测试验证受管类型：
 
@@ -298,12 +298,12 @@ fn persistence_is_send_and_sync_for_shared_state() {
 }
 ```
 
-- [ ] **Step 2: 运行确认基线通过（此测试是编译约束，不是 RED）**
+- [x] **Step 2: 运行确认基线通过（此测试是编译约束，不是 RED）**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml persistence_is_send_and_sync_for_shared_state`
 Expected: PASS（若失败说明 `Persistence` 不能跨线程共享，整个方案需要回退设计）。
 
-- [ ] **Step 3: lib.rs 改为管理 Arc**
+- [x] **Step 3: lib.rs 改为管理 Arc**
 
 将：
 
@@ -317,7 +317,7 @@ Expected: PASS（若失败说明 `Persistence` 不能跨线程共享，整个方
         .manage(std::sync::Arc::new(services::persistence::Persistence::new(services::storage::get_config_dir())))
 ```
 
-- [ ] **Step 4: commands 状态类型改为 Arc**
+- [x] **Step 4: commands 状态类型改为 Arc**
 
 把 `src-tauri/src/commands/mod.rs` 中 13 处 `tauri::State<'_, Persistence>` 全部替换为 `tauri::State<'_, std::sync::Arc<Persistence>>`（方法调用依靠 Deref 自动解引用，无需改方法体）。
 
@@ -333,12 +333,12 @@ Expected: PASS（若失败说明 `Persistence` 不能跨线程共享，整个方
     tauri::async_runtime::spawn_blocking(move || operation(app.state::<std::sync::Arc<Persistence>>().as_ref()))
 ```
 
-- [ ] **Step 5: 编译并跑 Rust 测试**
+- [x] **Step 5: 编译并跑 Rust 测试**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml`
 Expected: 全部 PASS（编译通过，现有测试不回归）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 本任务只改既有文件且这些文件带有基线 WIP，不提交；在收尾清单中记录 `lib.rs`、`commands/mod.rs` 的本次改动。
 
@@ -365,7 +365,7 @@ Expected: 全部 PASS（编译通过，现有测试不回归）。
   - `mcp::scoped::{roots, resolve, clean}`。
   - `mcp::theme_catalog::{ThemeDefinition, builtin, find}`。
 
-- [ ] **Step 1: 加依赖并创建模块骨架**
+- [x] **Step 1: 加依赖并创建模块骨架**
 
 `src-tauri/Cargo.toml` 的 `[dependencies]` 追加：
 
@@ -396,7 +396,7 @@ pub mod theme_catalog;
 pub mod test_support;
 ```
 
-- [ ] **Step 2: 写失败测试（settings_spec）**
+- [x] **Step 2: 写失败测试（settings_spec）**
 
 Create `src-tauri/src/mcp/settings_spec.rs` 仅含测试与占位签名，随后运行确认 RED：
 
@@ -440,7 +440,7 @@ mod tests {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::settings_spec`
 Expected: FAIL（`validate_patch` 未定义）。
 
-- [ ] **Step 3: 实现 settings_spec**
+- [x] **Step 3: 实现 settings_spec**
 
 在测试模块前加入：
 
@@ -521,7 +521,7 @@ pub fn validate_theme_id(theme_id: &str, custom: &[String]) -> Result<(), String
 
 注意：`show_sidebar` 是布尔键，不在 numeric/choices 中；`validate_patch` 只做类型与白名单基础校验，布尔类型由 Task 7 的 `settings_update` 用 serde 反序列化兜底（本测试里 `"show_sidebar": "yes"` 的断言通过 `== false` 表达“允许过基础校验、后续 serde 拒绝”）。
 
-- [ ] **Step 4: 写 scoped/theme_catalog/context 的失败测试**
+- [x] **Step 4: 写 scoped/theme_catalog/context 的失败测试**
 
 Create `src-tauri/src/mcp/scoped.rs` 占位 + 测试：
 
@@ -728,7 +728,7 @@ impl McpContext {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::`
 Expected: 编译失败（`resolve`/`builtin`/`ThemeDefinition` 未定义）→ 属于 RED。
 
-- [ ] **Step 5: 实现 scoped / theme_catalog**
+- [x] **Step 5: 实现 scoped / theme_catalog**
 
 `src-tauri/src/mcp/scoped.rs` 实现（放在测试前）：
 
@@ -854,12 +854,12 @@ pub fn find(id: &str) -> Option<&'static ThemeDefinition> {
 
 注意 `builtin()` 返回 `&'static [ThemeDefinition]` 依赖 LazyLock deref；如编译器要求显式切片，写 `CATALOG.as_slice()`。
 
-- [ ] **Step 6: 运行测试确认通过**
+- [x] **Step 6: 运行测试确认通过**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::`
 Expected: PASS（settings_spec / scoped / theme_catalog 全部通过）。
 
-- [ ] **Step 7: 提交（纯新增文件）**
+- [x] **Step 7: 提交（纯新增文件）**
 
 ```bash
 git add src-tauri/src/mcp/mod.rs src-tauri/src/mcp/context.rs src-tauri/src/mcp/settings_spec.rs src-tauri/src/mcp/scoped.rs src-tauri/src/mcp/theme_catalog.rs src-tauri/src/mcp/test_support.rs
@@ -882,7 +882,7 @@ git commit -m "feat: add MCP contracts for settings, paths and themes"
 - Consumes: `McpContext`、`scoped::resolve`、`Persistence::{read_document, write_document, create_note, delete, move_note, rename}`、`TrashStore`。
 - Produces: `ops::notes::{library_info, list, read, create, write, edit, append, move_note, rename, delete}`，签名均为 `(&McpContext, ...) -> ToolResult`；后续 service 任务直接调用。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 Create `src-tauri/src/mcp/ops/mod.rs`:
 
@@ -1007,7 +1007,7 @@ mod tests {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::ops::notes`
 Expected: FAIL（函数未定义）。
 
-- [ ] **Step 2: 实现 notes ops**
+- [x] **Step 2: 实现 notes ops**
 
 在测试模块前写入完整实现：
 
@@ -1236,14 +1236,14 @@ pub fn delete(ctx: &McpContext, path: &str) -> ToolResult {
 }
 ```
 
-- [ ] **Step 3: 注册模块并运行测试**
+- [x] **Step 3: 注册模块并运行测试**
 
 `src-tauri/src/mcp/mod.rs` 增加 `pub mod ops;`。
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::ops::notes`
 Expected: PASS（全部 5 个测试）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add src-tauri/src/mcp/ops/mod.rs src-tauri/src/mcp/ops/notes.rs
@@ -1263,7 +1263,7 @@ git commit -m "feat: add MCP note operations with CAS and trash"
 - Consumes: `services::search::{search, SearchState}`、`scoped::{resolve, roots}`。
 - Produces: `ops::search::search(ctx, query, folder: Option<&str>, limit: usize) -> ToolResult`，返回 `{ results: [{ title, path, modified_at, snippet? }], truncated }`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```rust
 #[cfg(test)]
@@ -1304,7 +1304,7 @@ mod tests {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::ops::search`
 Expected: FAIL（未定义）。
 
-- [ ] **Step 2: 实现搜索**
+- [x] **Step 2: 实现搜索**
 
 ```rust
 use std::path::Path;
@@ -1386,14 +1386,14 @@ pub fn search(ctx: &McpContext, query: &str, folder: Option<&str>, limit: usize)
 }
 ```
 
-- [ ] **Step 3: 注册模块并运行测试**
+- [x] **Step 3: 注册模块并运行测试**
 
 `src-tauri/src/mcp/ops/mod.rs` 增加 `pub mod search;`。
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::ops::search`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add src-tauri/src/mcp/ops/search.rs src-tauri/src/mcp/ops/mod.rs
@@ -1415,7 +1415,7 @@ git commit -m "feat: add MCP note search with snippets"
   - `ops::theme::{list, get, apply, save, delete}`，`save` 接收 `ThemeDefinition`。
   - `ops::settings::{get, update}`，`update` 接收 `&serde_json::Map<String, Value>`。
 
-- [ ] **Step 1: 写失败测试（theme）**
+- [x] **Step 1: 写失败测试（theme）**
 
 ```rust
 #[cfg(test)]
@@ -1484,7 +1484,7 @@ mod tests {
 
 `src-tauri/src/mcp/ops/theme.rs` 先只放测试并 Run: `cargo test ... mcp::ops::theme` → FAIL。
 
-- [ ] **Step 2: 实现 theme ops**
+- [x] **Step 2: 实现 theme ops**
 
 ```rust
 use serde_json::{json, Value};
@@ -1594,7 +1594,7 @@ pub fn delete(ctx: &McpContext, id: &str) -> ToolResult {
 
 注意 `get` 的 `find(...).and_then(|theme| serde_json::to_value(theme).ok())` 返回 `Option<Value>`；若序列化失败会变成 NotFound，接受。
 
-- [ ] **Step 3: 写失败测试（settings）**
+- [x] **Step 3: 写失败测试（settings）**
 
 ```rust
 #[cfg(test)]
@@ -1641,7 +1641,7 @@ mod tests {
 }
 ```
 
-- [ ] **Step 4: 实现 settings ops**
+- [x] **Step 4: 实现 settings ops**
 
 ```rust
 use serde_json::{json, Value};
@@ -1691,14 +1691,14 @@ pub fn update(ctx: &McpContext, patch: &Value) -> ToolResult {
 }
 ```
 
-- [ ] **Step 5: 注册并运行测试**
+- [x] **Step 5: 注册并运行测试**
 
 `src-tauri/src/mcp/ops/mod.rs` 增加 `pub mod settings; pub mod theme;`。
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::ops`
 Expected: PASS。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src-tauri/src/mcp/ops/theme.rs src-tauri/src/mcp/ops/settings.rs src-tauri/src/mcp/ops/mod.rs
@@ -1716,7 +1716,7 @@ git commit -m "feat: add MCP theme and settings operations"
 - Consumes: Task 5-7 的 ops、`McpContext`、`theme_catalog::ThemeDefinition`。
 - Produces: `service::MiaoyanMcp`（`rmcp::ServerHandler`），构造函数 `new(context: Arc<McpContext>)`；tools：`library_info, note_list, note_read, note_search, note_create, note_write, note_edit, note_append, note_move, note_rename, note_delete, theme_list, theme_get, theme_apply, theme_save, theme_delete, settings_get, settings_update`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```rust
 #[cfg(test)]
@@ -1749,7 +1749,7 @@ mod tests {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::service`
 Expected: FAIL（`MiaoyanMcp` 未定义）。
 
-- [ ] **Step 2: 实现服务层**
+- [x] **Step 2: 实现服务层**
 
 ```rust
 use std::sync::Arc;
@@ -1996,14 +1996,14 @@ impl ServerHandler for MiaoyanMcp {
 
 注意：`ThemeDefinition` 在 Task 4 已派生 `schemars::JsonSchema`；若编译提示缺少该实现，请先回到 `theme_catalog.rs` 补齐。
 
-- [ ] **Step 3: 注册模块并运行测试**
+- [x] **Step 3: 注册模块并运行测试**
 
 `src-tauri/src/mcp/mod.rs` 增加 `pub mod service;`。
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::service`
 Expected: PASS（18 个工具、note_read 只读注解）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add src-tauri/src/mcp/service.rs src-tauri/src/mcp/mod.rs
@@ -2026,7 +2026,7 @@ git commit -m "feat: register MCP tools for notes, themes and settings"
   - `mcp::{PORT=27123, McpState, McpStatus}` 与命令 `mcp_status / mcp_set_enabled / mcp_get_client_config / mcp_rotate_token`。
   - 状态文件 `config_dir/mcp.json`、`config_dir/mcp-token`。
 
-- [ ] **Step 1: 写失败测试（认证与状态）**
+- [x] **Step 1: 写失败测试（认证与状态）**
 
 在 `src-tauri/src/mcp/server.rs` 先写测试：
 
@@ -2049,7 +2049,7 @@ mod tests {
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::server`
 Expected: FAIL（`authorized` 未定义）。
 
-- [ ] **Step 2: 实现 server.rs**
+- [x] **Step 2: 实现 server.rs**
 
 ```rust
 use std::sync::Arc;
@@ -2125,7 +2125,7 @@ pub fn spawn(listener: std::net::TcpListener, token: String, context: Arc<McpCon
 }
 ```
 
-- [ ] **Step 3: 实现 mcp/mod.rs 状态与命令**
+- [x] **Step 3: 实现 mcp/mod.rs 状态与命令**
 
 在 `src-tauri/src/mcp/mod.rs` 现有模块声明之后追加：
 
@@ -2318,7 +2318,7 @@ pub fn autostart(app: tauri::AppHandle) {
 
 在 `src-tauri/src/mcp/mod.rs` 中，`start()` 通过 `context::McpContext::from_app(app)` 构造上下文（Task 4 已定义）。
 
-- [ ] **Step 4: 接入 lib.rs**
+- [x] **Step 4: 接入 lib.rs**
 
 - 在 `.manage(...)` 链中增加 `.manage(mcp::McpState::default())`。
 - 在 `setup` 末尾（`Ok(())` 前）加入 `mcp::autostart(app.handle().clone());`。
@@ -2333,12 +2333,12 @@ pub fn autostart(app: tauri::AppHandle) {
 
 - `theme_catalog.rs` 的 `ThemeDefinition` 已在 Task 4 派生 `rmcp::schemars::JsonSchema`，无需重复修改。
 
-- [ ] **Step 5: 编译并运行单测**
+- [x] **Step 5: 编译并运行单测**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::`
 Expected: PASS（含认证测试；此时尚无 HTTP 集成测试）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src-tauri/src/mcp/server.rs src-tauri/src/mcp/mod.rs
@@ -2358,7 +2358,7 @@ git commit -m "feat: serve MCP over authenticated localhost HTTP"
 - Consumes: Task 9 的 `spawn`、Task 5 的 ops、rmcp client（dev-dependency）。
 - Produces: 端到端证明：无 token 401；带 token 可 initialize、list_tools=18、note_create/read/edit、settings_update、theme_apply。
 
-- [ ] **Step 1: 写集成测试**
+- [x] **Step 1: 写集成测试**
 
 在 `src-tauri/src/mcp/server.rs` 的测试模块中追加：
 
@@ -2472,12 +2472,12 @@ git commit -m "feat: serve MCP over authenticated localhost HTTP"
     }
 ```
 
-- [ ] **Step 2: 运行集成测试**
+- [x] **Step 2: 运行集成测试**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml mcp::server`
 Expected: PASS（首次编译会拉取 rmcp client 相关依赖）。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 本任务只改 `server.rs`（新文件已在 Task 9 提交），把测试并入同一文件属于修改型文件，不单独提交。
 
@@ -2496,7 +2496,7 @@ Expected: PASS（首次编译会拉取 rmcp client 相关依赖）。
 - Consumes: Task 9 的四个命令。
 - Produces: `getMcpStatus / setMcpEnabled / getMcpClientConfig / rotateMcpToken`；设置页可直接开启、复制配置、轮换 token。
 
-- [ ] **Step 1: 抽出 MacButton**
+- [x] **Step 1: 抽出 MacButton**
 
 Create `src/components/settings/MacButton.tsx`：
 
@@ -2528,7 +2528,7 @@ export function MacButton({ onClick, children, disabled = false }: { onClick: ()
 
 在 `SettingsDialog.tsx` 中删除本地 `function MacButton(...)`，改为 `import { MacButton } from './MacButton';`。
 
-- [ ] **Step 2: 桥接函数**
+- [x] **Step 2: 桥接函数**
 
 在 `src/services/tauri-bridge.ts` 末尾追加：
 
@@ -2558,7 +2558,7 @@ export async function rotateMcpToken(): Promise<McpStatus> {
 }
 ```
 
-- [ ] **Step 3: AgentSettings 组件**
+- [x] **Step 3: AgentSettings 组件**
 
 Create `src/components/settings/AgentSettings.tsx`：
 
@@ -2655,7 +2655,7 @@ export function AgentSettings() {
 }
 ```
 
-- [ ] **Step 4: 接入设置对话框**
+- [x] **Step 4: 接入设置对话框**
 
 `SettingsDialog.tsx`：
 
@@ -2665,7 +2665,7 @@ export function AgentSettings() {
 4. 正文区域加入 `{activeTab === 'agent' && <AgentSettings />}`。
 5. `activeTab !== 'theme' && activeTab !== 'about'` 的条件改为同时排除 `'agent'`。
 
-- [ ] **Step 5: 五语言文案**
+- [x] **Step 5: 五语言文案**
 
 在五个 `src/i18n/*.json` 的 `settings` 对象内加入同名键（值按语言本地化）：
 
@@ -2692,7 +2692,7 @@ export function AgentSettings() {
 - es: "Integración de agentes" / "Conecta agentes de IA mediante un servidor MCP solo local." / "Activar MCP" / "Desactivar MCP" / "En ejecución" / "Detenido" / "Extremo" / "Token MCP" / "Copiar configuración MCP" / "Copiado" / "Regenerar token" / "Regenerar el token desconecta a los agentes configurados. ¿Continuar?" / "Solo escucha en 127.0.0.1 y exige un token Bearer. Las eliminaciones van a la papelera de la app; los ajustes se limitan a una lista segura." / "18 herramientas: lectura/escritura/edición/búsqueda de notas, temas y ajustes permitidos."
 - ja: "エージェント連携" / "ローカル専用の MCP サーバーで AI エージェントを接続します。" / "MCP を有効化" / "MCP を無効化" / "稼働中" / "停止中" / "エンドポイント" / "MCP トークン" / "MCP 設定をコピー" / "コピーしました" / "トークンを再生成" / "再生成すると設定済みのエージェントは新しいトークンが必要になります。続行しますか？" / "127.0.0.1 のみで待ち受け、Bearer トークンを検証します。削除はアプリのゴミ箱に入り、設定は安全なホワイトリストに限定されます。" / "18 個のツール：ノートの読み取り/書き込み/編集/検索、テーマ、ホワイトリスト設定。"
 
-- [ ] **Step 6: 运行前端测试与构建**
+- [x] **Step 6: 运行前端测试与构建**
 
 Run: `npm test`
 Expected: PASS（i18n parity、settings store 等）。
@@ -2700,7 +2700,7 @@ Expected: PASS（i18n parity、settings store 等）。
 Run: `npm run build`
 Expected: PASS（TypeScript 与 Vite 构建通过）。
 
-- [ ] **Step 7: 提交（仅纯新增组件）**
+- [x] **Step 7: 提交（仅纯新增组件）**
 
 ```bash
 git add src/components/settings/MacButton.tsx src/components/settings/AgentSettings.tsx
@@ -2725,7 +2725,7 @@ git commit -m "feat: add Agent integration settings panel"
 - Consumes: Task 9 的事件 payload（完整 `AppConfig`）。
 - Produces: `applyExternalConfig(config)`；运行中的应用即时应用 Agent 的主题/设置修改。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `tests/settings-store.test.mjs` 追加：
 
@@ -2746,7 +2746,7 @@ test('external config updates apply without saving or resetting drafts', async (
 Run: `node --test tests/settings-store.test.mjs`
 Expected: FAIL（`applyExternalConfig` 未定义）。
 
-- [ ] **Step 2: 实现 store action**
+- [x] **Step 2: 实现 store action**
 
 `src/stores/settings-store.ts`：
 
@@ -2763,7 +2763,7 @@ Expected: FAIL（`applyExternalConfig` 未定义）。
 
 （MCP 不允许修改库路径；若外部事件携带不同 storage_path 视为异常并忽略。）
 
-- [ ] **Step 3: App 监听事件**
+- [x] **Step 3: App 监听事件**
 
 `src/App.tsx` 在 `useEffect` 中与 `miaoyan://open-files` 监听并列加入：
 
@@ -2776,12 +2776,12 @@ Expected: FAIL（`applyExternalConfig` 未定义）。
   }, []);
 ```
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 Run: `node --test tests/settings-store.test.mjs`
 Expected: PASS。
 
-- [ ] **Step 5: 冒烟脚本**
+- [x] **Step 5: 冒烟脚本**
 
 Create `scripts/mcp-smoke.mjs`：
 
@@ -2834,7 +2834,7 @@ const info = await rpc('tools/call', { name: 'library_info', arguments: {} });
 console.log('library:', info.content?.[0]?.text);
 ```
 
-- [ ] **Step 6: 更新 Skill 与变更记录**
+- [x] **Step 6: 更新 Skill 与变更记录**
 
 `skills/miaoyan/SKILL.md` 在 CLI 段后追加：
 
@@ -2852,7 +2852,7 @@ Rules: always `note_read` before writing and pass `disk_version` as `expected_ve
 
 `dev_note/CHANGES.md` 追加一行：`2026-11-29 — 新增本地 Studio MCP（rmcp + axum），笔记/主题/设置 18 个工具，默认关闭，Bearer token；配置热更新事件 miaoyan://config-changed。`
 
-- [ ] **Step 7: 全量验证**
+- [x] **Step 7: 全量验证**
 
 Run: `cargo test --manifest-path src-tauri/Cargo.toml`
 Expected: PASS。
@@ -2863,7 +2863,7 @@ Expected: PASS。
 Run: `npm run build`
 Expected: PASS。
 
-- [ ] **Step 8: 真机验收**
+- [x] **Step 8: 真机验收**
 
 1. `npm run tauri dev`（按项目 dev 启动脚本杀旧进程后启动）。
 2. 设置 → Agent 集成 → 启用 MCP；状态显示运行中；复制配置。
@@ -2876,7 +2876,7 @@ Expected: PASS。
 9. 错误路径：错误 token 返回 401；库外路径拒绝；使用旧 `disk_version` 写入报 `VersionConflict`。
 10. 关闭应用 → 重新启动（保持启用）→ 服务自动恢复；关闭开关后端口释放。
 
-- [ ] **Step 9: 收尾清单**
+- [x] **Step 9: 收尾清单**
 
 在最终回复中列出：
 - 已提交文件（纯新增）；
