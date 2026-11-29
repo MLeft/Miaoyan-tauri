@@ -219,3 +219,11 @@
 - `insertProjectNode`：仅当节点自身是配置根（或父是存储根）才放顶层
 - 回归：`tests/project-chunks.test.mjs`（外部根子目录、外部根自身）+ 浏览器 `sidebar-folders` 的 `createSubfolderUnderExtraRoot`
 - 判别技巧：让用户各建一个「普通子文件夹下」与「外部根下」的目录，出现差异即可锁定根类型（读 config.json 的 extra_folders 确认）
+
+## 16. Tauri AppHandle 进入 lib test 导致 0xc0000139
+
+**现象**：`cargo test` 编译通过，运行测试二进制立即退出 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`；`cargo build` 的应用却能正常启动。
+
+**根因**：`McpContext` 持有 `Option<tauri::AppHandle>`。任何测试构造/析构它都会把 AppHandle 的 Drop 胶水链接进测试二进制，从而带入 Tauri 的 GUI/窗口栈（user32/gdi32/comctl32/dwmapi）；该组合在本机与终端安全注入冲突，进程在 `main` 之前就被加载器判失败。
+
+**修法**：上下文与 Tauri 解耦——`McpContext` 只保存 `Option<Arc<dyn Fn(&AppConfig) + Send + Sync>>` 回调；`from_app` 与全部 Tauri 生命周期/命令放在 `#[cfg(not(test))]`，`lib.rs::run()` 也条件编译。验证：`cargo test --lib` 可正常装载执行。
