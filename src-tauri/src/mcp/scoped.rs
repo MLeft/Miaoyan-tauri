@@ -56,6 +56,24 @@ pub fn roots(config: &AppConfig) -> Vec<PathBuf> {
         .collect()
 }
 
+fn path_key(path: &Path) -> String {
+    #[cfg(windows)]
+    {
+        return path.to_string_lossy().replace('\\', "/").to_lowercase();
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_string_lossy().to_string()
+    }
+}
+
+fn inside(candidate: &Path, root: &Path) -> bool {
+    let candidate = path_key(candidate);
+    let root = path_key(root);
+    let root = root.trim_end_matches('/');
+    candidate == root || candidate.starts_with(&format!("{root}/"))
+}
+
 pub fn resolve(input: &str, config: &AppConfig) -> Result<PathBuf, String> {
     if config.storage_path.trim().is_empty() {
         return Err("library is not configured".to_string());
@@ -69,7 +87,7 @@ pub fn resolve(input: &str, config: &AppConfig) -> Result<PathBuf, String> {
         return Err("library roots are unavailable".to_string());
     }
     let candidate = canonical_allow_missing(&lexical(path)).map_err(|error| format!("invalid path: {error}"))?;
-    if !allowed.iter().any(|root| candidate == *root || candidate.starts_with(root)) {
+    if !allowed.iter().any(|root| inside(&candidate, root)) {
         return Err(format!("path is outside the library: {input}"));
     }
     Ok(clean(&candidate))
@@ -104,6 +122,17 @@ mod tests {
         let config = config_with_library(&library, &[extra.clone()]);
         assert!(resolve(extra.join("a.md").to_string_lossy().as_ref(), &config).is_ok());
         assert!(resolve(dir.path().join("outside.md").to_string_lossy().as_ref(), &config).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_path_comparison_ignores_case() {
+        let dir = TempDir::new();
+        let library = dir.path().join("library");
+        std::fs::create_dir_all(&library).unwrap();
+        let config = config_with_library(&library, &[]);
+        let uppercase = library.to_string_lossy().to_uppercase();
+        assert!(resolve(format!("{uppercase}\\note.md").as_str(), &config).is_ok());
     }
 
     #[test]

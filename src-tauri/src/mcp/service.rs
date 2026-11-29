@@ -79,12 +79,18 @@ pub struct NoteAppendArgs {
 pub struct NoteMoveArgs {
     pub path: String,
     pub target_folder: String,
+    #[serde(default)]
+    #[schemars(description = "Confirm moves that report unverifiable attachment references")]
+    pub allow_warnings: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct NoteRenameArgs {
     pub path: String,
     pub new_title: String,
+    #[serde(default)]
+    #[schemars(description = "Confirm renames that report unverifiable attachment references")]
+    pub allow_warnings: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -182,12 +188,12 @@ impl MiaoyanMcp {
 
     #[tool(name = "note_move", description = "Move a note to another library folder", annotations(title = "Move note", destructive_hint = true, idempotent_hint = true))]
     async fn note_move(&self, Parameters(args): Parameters<NoteMoveArgs>) -> Result<CallToolResult, McpError> {
-        self.blocking(move |context| notes::move_note(context, &args.path, &args.target_folder)).await
+        self.blocking(move |context| notes::move_note(context, &args.path, &args.target_folder, args.allow_warnings)).await
     }
 
     #[tool(name = "note_rename", description = "Rename a note while keeping its extension", annotations(title = "Rename note", destructive_hint = true, idempotent_hint = true))]
     async fn note_rename(&self, Parameters(args): Parameters<NoteRenameArgs>) -> Result<CallToolResult, McpError> {
-        self.blocking(move |context| notes::rename(context, &args.path, &args.new_title)).await
+        self.blocking(move |context| notes::rename(context, &args.path, &args.new_title, args.allow_warnings)).await
     }
 
     #[tool(name = "note_delete", description = "Delete a note into the app trash (recoverable)", annotations(title = "Delete note", destructive_hint = true, idempotent_hint = false))]

@@ -83,9 +83,9 @@ src/components/settings/AgentSettings.tsx
 ### 3.4 生命周期
 
 - 应用启动（`setup`）读取 `mcp.json`，`enabled=true` 时自动启动服务。
-- `mcp_set_enabled(true)`：确保 token 存在 → 绑定端口 → 启动 hyper 任务 → 写 `mcp.json`；绑定失败返回错误并保持 enabled=true，供用户重试。
-- `mcp_set_enabled(false)`：取消 `CancellationToken`、停止接收并退出监听任务、写 `mcp.json`。
-- `mcp_rotate_token`：生成新 token 并重启服务（旧会话全部失效）。
+- `mcp_set_enabled(true)`：确保 token 存在 → 绑定端口 → 启动 axum 任务 → 写 `mcp.json`；启动失败时回退 `enabled=false` 并返回错误，用户可一键重试。
+- `mcp_set_enabled(false)`：取消 `CancellationToken`、等待监听任务退出、写 `mcp.json` 并清除错误状态。
+- `mcp_rotate_token`：等待旧监听退出、短暂延时后生成新 token 并重启服务（旧会话全部失效）；重启失败时回退 `enabled=false`。
 - 应用退出即进程退出，无需额外清理。
 
 ### 3.5 并发与一致性
@@ -115,15 +115,15 @@ src/components/settings/AgentSettings.tsx
 | `note_write` | `{ path, content, expected_version }` | `{ path, disk_version }` | **必须**携带从 `note_read` 得到的版本；冲突返回 `VersionConflict`，禁止静默覆盖 |
 | `note_edit` | `{ path, old_text, new_text, replace_all?: boolean=false }` | `{ path, disk_version, replacements }` | `old_text` 必须唯一命中（`replace_all=false` 时），否则报错并给出出现次数；基于读取版本 CAS 写入 |
 | `note_append` | `{ path, text }` | `{ path, disk_version }` | 若原文不以换行结尾且追加内容非空，先补一个 `\n` |
-| `note_move` | `{ path, target_folder }` | `{ path }` | 目标文件夹必须已存在且在库内 |
-| `note_rename` | `{ path, new_title }` | `{ path }` | 保留原扩展名规则由 Persistence 处理 |
-| `note_delete` | `{ path }` | `{ path, trashed: true, trash_id? }` | 先 `TrashStore::capture` 再 `Persistence::delete`；失败回滚 capture |
+| `note_move` | `{ path, target_folder, allow_warnings?: boolean }` | `{ path }` | 目标文件夹必须已存在且在库内；`allow_warnings` 用于确认有无法核验附件引用的移动 |
+| `note_rename` | `{ path, new_title, allow_warnings?: boolean }` | `{ path }` | 保留原扩展名规则由 Persistence 处理 |
+| `note_delete` | `{ path }` | `{ path, trashed: true, trash_id }` | 仅接受文件；必须成功 capture 到应用回收站才删除，目录/超过回收站上限的文件拒绝 |
 
 ### 4.2 主题工具
 
 | 工具 | 参数 | 返回 | 说明 |
 |---|---|---|---|
-| `theme_list` | 无 | `{ mode, theme_id, built_in: [{id,name,description}], custom: ThemeDefinition[] }` | 只读 |
+| `theme_list` | 无 | `{ mode, theme_id, built_in: ThemeDefinition[], custom: ThemeDefinition[] }` | 只读；内置主题返回完整 token 定义，与 `theme_get` 一致 |
 | `theme_get` | `{ id }` | `ThemeDefinition` | 内置来自 `theme-catalog.json`；自定义来自 `config.custom_themes` |
 | `theme_apply` | `{ mode?: "system"\|"light"\|"dark", theme_id?: string }` | `{ mode, theme_id }` | 至少提供一个参数；`theme_id` 必须是内置或自定义 id |
 | `theme_save` | `{ theme: ThemeDefinition }` | `{ theme, theme_id, custom_themes }` | upsert；`id` 不得与内置冲突；校验 `shared/light/dark` 为非空字符串映射且 key 以 `--` 开头；若 id 为当前主题则自动生效 |
@@ -261,7 +261,7 @@ MCP `initialize` 返回的 instructions 包含：
 
 ## 8. 错误处理
 
-- `PersistenceError` 直接序列化为 `{code,message,paths,recovery_id?,warnings?}`。
+- `PersistenceError` 序列化为 `{code,message,paths,recovery_id?,warnings?}`（`ToolError` 保留 `recovery_id` 与 `warnings`，Agent 可据此提示用户或带 `allow_warnings` 重试 move/rename）。
 - 参数校验错误统一 `code: "InvalidArgument"`，消息给出可操作提示（例如「先调用 note_read 获取 disk_version」）。
 - 越界 `code: "OutOfScope"`，消息包含允许的根路径。
 - 端口绑定失败：`mcp_status.error` 返回可读原因（含端口号）。

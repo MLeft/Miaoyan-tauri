@@ -43,7 +43,7 @@ pub fn library_info(ctx: &McpContext) -> ToolResult {
     for root in &roots {
         note_count += WalkDir::new(root)
             .into_iter()
-            .filter_entry(|entry| !is_hidden(entry))
+            .filter_entry(|entry| entry.depth() == 0 || !is_hidden(entry))
             .filter_map(Result::ok)
             .filter(|entry| entry.file_type().is_file() && is_note(entry.path()))
             .count();
@@ -71,7 +71,7 @@ pub fn list(ctx: &McpContext, folder: Option<&str>, recursive: bool, limit: usiz
         .min_depth(1)
         .max_depth(depth)
         .into_iter()
-        .filter_entry(|entry| !is_hidden(entry))
+        .filter_entry(|entry| entry.depth() == 0 || !is_hidden(entry))
         .filter_map(Result::ok)
     {
         let path = entry.path();
@@ -188,34 +188,43 @@ pub fn append(ctx: &McpContext, path: &str, text: &str) -> ToolResult {
     Ok(json!({ "path": path_text(&path), "disk_version": disk_version }))
 }
 
-pub fn move_note(ctx: &McpContext, path: &str, target_folder: &str) -> ToolResult {
+pub fn move_note(ctx: &McpContext, path: &str, target_folder: &str, allow_warnings: bool) -> ToolResult {
     let path = scoped_note(ctx, path)?;
     let target = scoped_note(ctx, target_folder)?;
-    let outcome = ctx.persistence.move_note(&path, &target, false)?;
+    if !target.is_dir() {
+        return Err(ToolError::new("InvalidArgument", format!("target folder does not exist: {}", target.display())));
+    }
+    let outcome = ctx.persistence.move_note(&path, &target, allow_warnings)?;
     Ok(json!({ "path": path_text(Path::new(&outcome.path)), "warnings": outcome.warnings }))
 }
 
-pub fn rename(ctx: &McpContext, path: &str, new_title: &str) -> ToolResult {
+pub fn rename(ctx: &McpContext, path: &str, new_title: &str, allow_warnings: bool) -> ToolResult {
     let path = scoped_note(ctx, path)?;
-    let outcome = ctx.persistence.rename(&path, new_title, false)?;
+    let outcome = ctx.persistence.rename(&path, new_title, allow_warnings)?;
     Ok(json!({ "path": path_text(Path::new(&outcome.path)), "warnings": outcome.warnings }))
 }
 
 pub fn delete(ctx: &McpContext, path: &str) -> ToolResult {
     let path = scoped_note(ctx, path)?;
+    let metadata = std::fs::metadata(&path)
+        .map_err(|error| ToolError::new("NotFound", format!("note is not readable: {error}")))?;
+    if !metadata.is_file() {
+        return Err(ToolError::new("InvalidArgument", "note_delete only accepts files; manage folders in the app"));
+    }
     let store = ctx.trash();
-    let captured = store.capture(&path).ok().flatten();
+    let captured = store
+        .capture(&path)
+        .map_err(|error| ToolError::new("TrashUnavailable", error))?
+        .ok_or_else(|| ToolError::new("TrashUnavailable", "note is too large for the app trash; delete it in the app"))?;
     match ctx.persistence.delete(&path) {
         Ok(outcome) => Ok(json!({
             "path": path_text(&path),
             "trashed": true,
-            "trash_id": captured.map(|meta| meta.id),
+            "trash_id": captured.id,
             "warnings": outcome.warnings,
         })),
         Err(error) => {
-            if let Some(meta) = captured {
-                store.discard(&meta.id);
-            }
+            store.discard(&captured.id);
             Err(error.into())
         }
     }
@@ -247,10 +256,10 @@ mod tests {
 
         let sub = library.join("sub");
         std::fs::create_dir_all(&sub).unwrap();
-        let moved = move_note(&context, &path, sub.to_string_lossy().as_ref()).unwrap();
+        let moved = move_note(&context, &path, sub.to_string_lossy().as_ref(), false).unwrap();
         let moved_path = moved["path"].as_str().unwrap().to_string();
         assert!(moved_path.contains("sub"));
-        let renamed = rename(&context, &moved_path, "renamed").unwrap();
+        let renamed = rename(&context, &moved_path, "renamed", false).unwrap();
         assert!(renamed["path"].as_str().unwrap().ends_with("renamed.md"));
 
         let deleted = delete(&context, renamed["path"].as_str().unwrap()).unwrap();
@@ -305,5 +314,19 @@ mod tests {
         let paths = serde_json::to_string(&listed["entries"]).unwrap();
         assert!(paths.contains("visible.md"));
         assert!(!paths.contains("hidden.md"));
+    }
+
+    #[test]
+    fn delete_rejects_directories_and_move_rejects_missing_folders() {
+        let dir = TempDir::new();
+        let (context, library) = context(&dir);
+        let folder = library.join("keep");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.md"), "x").unwrap();
+        assert_eq!(delete(&context, folder.to_string_lossy().as_ref()).unwrap_err().code, "InvalidArgument");
+        assert!(folder.join("a.md").exists());
+        let note = folder.join("a.md");
+        let error = move_note(&context, note.to_string_lossy().as_ref(), library.join("missing").to_string_lossy().as_ref(), false).unwrap_err();
+        assert_eq!(error.code, "InvalidArgument");
     }
 }

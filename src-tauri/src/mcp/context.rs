@@ -15,11 +15,21 @@ pub struct ToolError {
     pub message: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<crate::services::persistence::Warning>,
 }
 
 impl ToolError {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.to_string(), message: message.into(), paths: Vec::new() }
+        Self {
+            code: code.to_string(),
+            message: message.into(),
+            paths: Vec::new(),
+            recovery_id: None,
+            warnings: Vec::new(),
+        }
     }
 
     pub fn to_result(&self) -> CallToolResult {
@@ -34,6 +44,8 @@ impl From<PersistenceError> for ToolError {
             code: if error.code == "DiskConflict" { "VersionConflict".to_string() } else { error.code },
             message: error.message,
             paths: error.paths,
+            recovery_id: error.recovery_id,
+            warnings: error.warnings,
         }
     }
 }

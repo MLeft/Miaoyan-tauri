@@ -37,12 +37,23 @@ pub fn authorized(supplied: Option<&str>, expected: &str) -> bool {
     diff == 0
 }
 
+fn bearer(header: Option<&str>) -> Option<&str> {
+    let value = header?;
+    let (scheme, token) = value.split_once(' ')?;
+    if scheme.eq_ignore_ascii_case("bearer") {
+        Some(token.trim())
+    } else {
+        None
+    }
+}
+
 async fn require_token(State(auth): State<Auth>, request: Request, next: Next) -> Response {
-    let supplied = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "));
+    let supplied = bearer(
+        request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+    );
     if !authorized(supplied, &auth.token) {
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
     }
@@ -73,6 +84,15 @@ pub fn spawn(listener: std::net::TcpListener, token: String, context: Arc<McpCon
 #[cfg(test)]
 mod tests {
     use super::authorized;
+
+    #[test]
+    fn bearer_scheme_is_case_insensitive() {
+        assert_eq!(super::bearer(Some("Bearer abc")), Some("abc"));
+        assert_eq!(super::bearer(Some("bearer abc")), Some("abc"));
+        assert_eq!(super::bearer(Some("BEARER  abc ")), Some("abc"));
+        assert_eq!(super::bearer(Some("Basic abc")), None);
+        assert_eq!(super::bearer(Some("Bearer")), None);
+    }
 
     #[test]
     fn bearer_token_comparison_is_exact() {

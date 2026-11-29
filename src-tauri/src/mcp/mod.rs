@@ -107,12 +107,15 @@ mod lifecycle {
         Ok(())
     }
 
-    pub fn stop(state: &McpState) {
-        if let Ok(mut guard) = state.running.lock() {
-            if let Some(running) = guard.take() {
-                running.cancel.cancel();
-                running.handle.abort();
-            }
+    pub async fn stop_and_wait(state: &McpState) {
+        let running = state.running.lock().ok().and_then(|mut guard| guard.take());
+        if let Some(running) = running {
+            running.cancel.cancel();
+            running.handle.abort();
+            let _ = running.handle.await;
+        }
+        if let Ok(mut slot) = state.error.lock() {
+            *slot = None;
         }
     }
 
@@ -158,16 +161,18 @@ pub async fn mcp_set_enabled(
     state: tauri::State<'_, McpState>,
     enabled: bool,
 ) -> Result<McpStatus, String> {
-    lifecycle::write_enabled(&storage::get_config_dir(), enabled)?;
+    let config_dir = storage::get_config_dir();
+    lifecycle::write_enabled(&config_dir, enabled)?;
     if enabled {
         if let Err(error) = lifecycle::start(&app, &state).await {
+            let _ = lifecycle::write_enabled(&config_dir, false);
             if let Ok(mut slot) = state.error.lock() {
                 *slot = Some(error.clone());
             }
             return Err(error);
         }
     } else {
-        lifecycle::stop(&state);
+        lifecycle::stop_and_wait(&state).await;
     }
     Ok(lifecycle::status(&state))
 }
@@ -196,10 +201,17 @@ pub async fn mcp_rotate_token(
     state: tauri::State<'_, McpState>,
 ) -> Result<McpStatus, String> {
     let config_dir = storage::get_config_dir();
-    lifecycle::stop(&state);
+    lifecycle::stop_and_wait(&state).await;
     lifecycle::ensure_token(&config_dir, true)?;
     if lifecycle::is_enabled(&config_dir) {
-        lifecycle::start(&app, &state).await?;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if let Err(error) = lifecycle::start(&app, &state).await {
+            let _ = lifecycle::write_enabled(&config_dir, false);
+            if let Ok(mut slot) = state.error.lock() {
+                *slot = Some(error.clone());
+            }
+            return Err(error);
+        }
     }
     Ok(lifecycle::status(&state))
 }
