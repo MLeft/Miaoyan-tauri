@@ -1,0 +1,34 @@
+{
+  "numeric": {
+    "editor_font_size": [8, 96],
+    "preview_font_size": [8, 96],
+    "auto_save_interval": [0, 3600000],
+    "title_font_size": [12, 48],
+    "presentation_font_size": [16, 72],
+    "line_height": [1, 3],
+    "line_spacing": [0.5, 10],
+    "letter_spacing": [0, 2]
+  },
+  "integer": ["auto_save_interval"],
+  "choices": {
+    "theme": ["system", "light", "dark"],
+    "language": ["en", "zh-Hans", "zh-Hant", "es", "ja"],
+    "split_mode": ["editor", "preview", "split"],
+    "button_display": ["always", "hover", "hide"],
+    "preview_width": ["600", "800", "1000", "1200", "1400", "full"],
+    "line_ending": ["lf", "crlf"],
+    "image_upload_service": ["none", "picgo", "upic", "picsee", "piclist", "s3"]
+  },
+  "mcpWritable": [
+    "theme", "theme_id", "language",
+    "editor_font_family", "editor_font_size", "preview_font_family", "preview_font_size",
+    "code_font_family", "show_sidebar", "show_notes_list", "split_mode",
+    "auto_save_interval", "button_display", "preview_width", "line_ending",
+    "title_font_size", "presentation_font_size", "line_height", "line_spacing", "letter_spacing"
+  ],
+  "mcpBlocked": [
+    "storage_path", "extra_folders", "debug_log",
+    "s3_endpoint", "s3_bucket", "s3_region", "s3_public_base",
+    "quick_launch_shortcut", "always_on_top", "custom_themes"
+  ]
+}
