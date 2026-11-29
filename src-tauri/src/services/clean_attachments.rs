@@ -1,7 +1,7 @@
 //! Find files in a library's i/ and files/ folders that no Markdown note links.
 
 use serde::Serialize;
-use std::{fs, path::{Path, PathBuf}, time::{Duration, SystemTime}};
+use std::{fs, path::Path, time::{Duration, SystemTime}};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Serialize)]
