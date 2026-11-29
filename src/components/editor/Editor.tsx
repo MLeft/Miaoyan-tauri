@@ -4,7 +4,7 @@ import { EditorState, Compartment, Annotation, Transaction } from '@codemirror/s
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { html } from '@codemirror/lang-html';
 import { languages } from '@codemirror/language-data';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
 import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput } from '@codemirror/language';
 import { searchKeymap } from '@codemirror/search';
 import { documentRenameTarget, useNotesStore } from '../../stores/notes-store';
@@ -16,9 +16,14 @@ import { textFormattingKeymap, wrapSelection, toggleUnorderedList, toggleOrdered
 import { tabSnippets } from './extensions/tab-snippets';
 import { wikilinks } from './extensions/wikilink';
 import { imagePasteExtension } from './extensions/image-paste';
+import { richPasteExtension } from './extensions/rich-paste';
+import { filePasteExtension } from './extensions/file-paste';
+import { runTableCommand, tableEditing, tableIsActive } from './extensions/table-edit';
+import { headingCopyExtension } from './extensions/heading-copy';
 import { perfReport } from '../../services/perf';
 import { imagePreviewExtension } from './extensions/image-preview';
 import { ContextMenu } from './ContextMenu';
+import { cleanTypography } from '../../services/typography-cleaner';
 import type { AppConfig } from '../../types';
 import { restoreEditorViewState, saveEditorViewState } from './editor-view-state';
 
@@ -72,14 +77,14 @@ function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' |
   const contentStyle: Record<string, string> = {
     fontFamily: config.editor_font_family,
     padding: '16px 0',
-    caretColor: isDark ? '#E8E8EB' : '#262626',
+    caretColor: 'var(--editor-text)',
   };
   return EditorView.theme({
     '&': {
       height: '100%',
       fontSize: `${config.editor_font_size}px`,
-      color: isDark ? '#E8E8EB' : '#262626',
-      backgroundColor: isDark ? '#232832' : '#FFFFFF',
+      color: 'var(--editor-text)',
+      backgroundColor: 'var(--editor-bg)',
     },
     '.cm-content': contentStyle,
     '.cm-line': {
@@ -89,51 +94,52 @@ function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' |
     '.cm-gutters': {
       backgroundColor: 'transparent',
       border: 'none',
-      color: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)',
+      color: 'var(--text-tertiary)',
+      opacity: 0.55,
       fontSize: '11px',
       paddingRight: '8px',
     },
     '.cm-activeLineGutter': {
       backgroundColor: 'transparent',
-      color: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.3)',
+      color: 'var(--text-secondary)',
+      opacity: 0.85,
     },
     '&.cm-focused .cm-cursor': {
-      borderLeftColor: isDark ? '#E8E8EB' : '#262626',
+      borderLeftColor: 'var(--editor-text)',
       borderLeftWidth: '1px',
     },
     '.cm-activeLine': {
-      backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.015)',
+      backgroundColor: 'var(--active-line)',
     },
     '.cm-selectionBackground': {
-      backgroundColor: isDark ? '#343A43' : '#D9D9D9',
+      backgroundColor: 'var(--list-selection-bg)',
     },
     '&.cm-focused .cm-selectionBackground': {
-      backgroundColor: isDark ? '#343A43' : '#D9D9D9',
+      backgroundColor: 'var(--list-selection-bg)',
     },
-    /* Markdown heading colors matching original */
     '.cm-header-1, .cm-header-2, .cm-header-3': {
-      color: isDark ? '#A077FF' : '#7B3DB0',
+      color: 'var(--syntax-title)',
       fontWeight: 'bold',
       letterSpacing: '0.05em',
     },
     '.cm-header-4, .cm-header-5, .cm-header-6': {
-      color: isDark ? '#A077FF' : '#7B3DB0',
+      color: 'var(--syntax-title)',
       fontWeight: 'bold',
     },
-    /* Link color matching original */
     '.cm-link': {
-      color: isDark ? '#61FFC9' : '#05A69A',
+      color: 'var(--syntax-link)',
     },
     '.cm-url': {
-      color: isDark ? '#61FFC9' : '#05A69A',
+      color: 'var(--syntax-link)',
     },
-    /* List marker color */
     '.cm-list': {
-      color: isDark ? '#C4C7C4' : '#826B28',
+      color: 'var(--syntax-list)',
     },
-    /* HTML tag color */
-    '.cm-meta, .cm-comment': {
-      color: isDark ? '#FFD185' : '#F2891F',
+    '.cm-meta': {
+      color: 'var(--syntax-html)',
+    },
+    '.cm-comment': {
+      color: 'var(--editor-markup)',
     },
   }, { dark: isDark });
 }
@@ -147,6 +153,7 @@ export function Editor() {
   const activeRevision = useNotesStore((s) => s.getDocumentRevision(s.activeTabPath ?? ''));
   const activeIdentity = useNotesStore((s) => s.getDocumentSession(s.activeTabPath ?? '')?.identity ?? null);
   const readOnly = useNotesStore((s) => s.activeDocumentReadOnly);
+  const encodingReadOnly = useNotesStore((s) => s.activeDocumentEncoding);
   const config = useSettingsStore((s) => s.config);
   // 窄订阅：editorScrollLine 每个滚动帧都变，全量订阅会让编辑器在滚动时逐帧重渲染
   const setEditorScrollLine = useEditorStore((s) => s.setEditorScrollLine);
@@ -158,7 +165,7 @@ export function Editor() {
   // 避免每次按键都对全文做 toString 比较
   const lastEditorContentRef = useRef<string>('');
   const lastEditorRevisionRef = useRef<number | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false });
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; visible: boolean; inTable: boolean }>({ x: 0, y: 0, visible: false, inTable: false });
   const [title, setTitle] = useState('');
 
   const isDark = config.theme === 'dark' ||
@@ -189,6 +196,10 @@ export function Editor() {
         langCompartment.of(isHtmlFile ? html() : markdown({ base: markdownLanguage, codeLanguages: languages })),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         wikilinks(),
+        richPasteExtension(),
+        filePasteExtension(() => activeNote?.path ?? null),
+        tableEditing(),
+        headingCopyExtension(),
         imagePasteExtension(() => activeNote?.path ?? null, view => viewRef.current === view),
         imagePreviewExtension(() => activeNote?.path ?? null),
         keymap.of([
@@ -309,11 +320,28 @@ export function Editor() {
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
-    setContextMenu({ x: e.clientX, y: e.clientY, visible: true });
+    const view = viewRef.current;
+    let inTable = false;
+    if (view) {
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos != null) {
+        view.dispatch({ selection: { anchor: pos } });
+        inTable = tableIsActive(view.state);
+      }
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, visible: true, inTable });
   };
 
   const handleCloseContextMenu = () => {
     setContextMenu(prev => ({ ...prev, visible: false }));
+  };
+
+  const cleanTypographyInView = (view: EditorView) => {
+    const current = view.state.doc.toString();
+    const next = cleanTypography(current);
+    if (next === current) return;
+    view.dispatch({ changes: { from: 0, to: current.length, insert: next } });
+    window.dispatchEvent(new CustomEvent('show-toast', { detail: { message: '排版已清理 / Typography cleaned' } }));
   };
 
   const handleContextMenuAction = (action: string) => {
@@ -331,8 +359,28 @@ export function Editor() {
       case 'link': insertLink(view); break;
       case 'image': insertImage(view); break;
       case 'codeBlock': insertCodeBlock(view); break;
+      case 'cleanTypography': cleanTypographyInView(view); break;
+      case 'formatTable': case 'addTableRow': case 'deleteTableRow': case 'addTableColumn': case 'deleteTableColumn': runTableCommand(view, action); break;
     }
   };
+
+  useEffect(() => {
+    const clean = () => {
+      const view = viewRef.current;
+      if (!view || !useNotesStore.getState().isDocumentWritable(useNotesStore.getState().activeTabPath ?? '')) return;
+      cleanTypographyInView(view);
+    };
+    const undoOutsideEditor = () => {
+      const view = viewRef.current;
+      if (view && useNotesStore.getState().isDocumentWritable(useNotesStore.getState().activeTabPath ?? '')) undo(view);
+    };
+    window.addEventListener('editor-clean-typography', clean);
+    window.addEventListener('editor-undo', undoOutsideEditor);
+    return () => {
+      window.removeEventListener('editor-clean-typography', clean);
+      window.removeEventListener('editor-undo', undoOutsideEditor);
+    };
+  }, []);
 
   // Sync title state when activeNote changes
   useEffect(() => {
@@ -388,7 +436,7 @@ export function Editor() {
         value={title}
         readOnly={readOnly}
         aria-readonly={readOnly}
-        onChange={(e) => setTitle(e.target.value)}
+        onChange={(e) => setTitle(e.target.value.split(String.fromCharCode(10))[0].replace(String.fromCharCode(13), ''))}
         onBlur={handleTitleCommit}
         onKeyDown={handleTitleKeyDown}
         className="w-full border-none bg-transparent outline-none"
@@ -399,7 +447,8 @@ export function Editor() {
           color: 'var(--text-primary)',
         }}
       />
-      {readOnly && <div role="status" className="px-5 text-xs" style={{ color: 'var(--text-tertiary)' }}>文档处理中（只读） / Document busy (read-only)</div>}
+      {encodingReadOnly && <div role="status" className="px-5 text-xs" style={{ color: 'var(--text-tertiary)' }}>非 UTF-8 笔记（{encodingReadOnly}），只读打开 / Non-UTF-8 note ({encodingReadOnly}), read-only</div>}
+      {readOnly && !encodingReadOnly && <div role="status" className="px-5 text-xs" style={{ color: 'var(--text-tertiary)' }}>文档处理中（只读） / Document busy (read-only)</div>}
       {isHugeHtml ? (
         <div className="flex-1 min-h-0 flex items-center justify-center">
           <div className="text-center text-sm px-8" style={{ color: 'var(--text-tertiary)' }}>
@@ -417,6 +466,7 @@ export function Editor() {
         visible={contextMenu.visible}
         onClose={handleCloseContextMenu}
         onAction={handleContextMenuAction}
+        inTable={contextMenu.inTable}
       />
     </div>
   );

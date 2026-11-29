@@ -625,3 +625,36 @@ fn created_folder_paths_stay_in_plain_spelling() {
     assert!(path.ends_with("library\\plain-child"), "unexpected created path: {path}");
     assert!(!path.contains(r"\\?\"), "extended-length prefix leaked into the payload: {path}");
 }
+
+#[test]
+fn non_utf8_notes_open_read_only_and_cannot_be_overwritten() {
+    let f = Fixture::new(); let s = f.service();
+    let path = f.0.join("library/legacy.md");
+    // "中文" in GBK; decoding must not fail the open path.
+    fs::write(&path, [0xD6, 0xD0, 0xCE, 0xC4]).unwrap();
+    let opened = s.read_document(&path).unwrap();
+    assert_eq!(opened.content, "中文");
+    assert!(opened.read_only, "legacy encodings must be read-only");
+    assert!(!opened.encoding.eq_ignore_ascii_case("UTF-8"), "encoding should be reported");
+    let rejected = s.write_document(&path, "替换".as_bytes(), &opened.disk_version).unwrap_err();
+    assert_eq!(rejected.code, "ReadOnlyEncoding");
+    assert_eq!(fs::read(&path).unwrap(), vec![0xD6, 0xD0, 0xCE, 0xC4]);
+}
+
+#[test]
+fn utf16_notes_decode_and_remain_read_only() {
+    let f = Fixture::new(); let s = f.service();
+    let path = f.0.join("library/utf16.md");
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in "你好".encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
+    fs::write(&path, &bytes).unwrap();
+    let opened = s.read_document(&path).unwrap();
+    assert_eq!(opened.content, "你好");
+    assert!(opened.read_only);
+}
+
+#[test]
+fn persistence_is_send_and_sync_for_shared_state() {
+    fn assert_shared<T: Send + Sync + 'static>() {}
+    assert_shared::<std::sync::Arc<crate::services::persistence::Persistence>>();
+}

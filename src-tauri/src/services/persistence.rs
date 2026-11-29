@@ -7,6 +7,38 @@ use super::{attachments, encryption, storage};
 
 type Result<T> = std::result::Result<T, PersistenceError>;
 
+/// Decode a Markdown note without ever losing its original bytes. UTF-8 stays
+/// editable; legacy encodings are exposed read-only so saving cannot corrupt
+/// a file that the editor cannot round-trip.
+fn decode_markdown(bytes: &[u8]) -> (String, String, bool) {
+    use encoding_rs::Encoding;
+    if let Some((encoding, bom_len)) = Encoding::for_bom(bytes) {
+        let (decoded, _, _) = encoding.decode(&bytes[bom_len..]);
+        return (decoded.into_owned(), encoding.name().to_string(), encoding != encoding_rs::UTF_8);
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return (text.to_string(), "UTF-8".to_string(), false);
+    }
+    let mut detector = chardetng::EncodingDetector::new();
+    detector.feed(bytes, true);
+    let encoding = detector.guess(None, true);
+    let (decoded, _, _) = encoding.decode(bytes);
+    (decoded.into_owned(), encoding.name().to_string(), true)
+}
+
+fn reject_legacy_encoding(path: &Path) -> Result<()> {
+    if !path.exists() { return Ok(()); }
+    let bytes = regular_bytes(path)?;
+    if std::str::from_utf8(&bytes).is_err() {
+        return Err(PersistenceError::new(
+            "ReadOnlyEncoding",
+            "This note is not UTF-8 and is opened read-only. Convert it to UTF-8 before editing.",
+            &[path],
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Warning { pub code: String, pub path: String, pub message: String }
 impl Warning {
@@ -194,13 +226,14 @@ impl Persistence {
         self.document_available(path)?;
         let bytes = regular_bytes(path)?;
         let disk_version = digest(&bytes);
-        let content = String::from_utf8(bytes).map_err(|error| PersistenceError::new("InvalidMetadata", error.to_string(), &[path]))?;
-        Ok(crate::models::NoteContent { id: display(path), content, disk_version })
+        let (content, encoding, read_only) = decode_markdown(&bytes);
+        Ok(crate::models::NoteContent { id: display(path), content, disk_version, encoding, read_only })
     }
 
     pub fn write_document(&self, path: &Path, content: &[u8], expected_version: &str) -> Result<String> {
         let _guard = self.guard()?;
         ensure_plaintext(path)?;
+        reject_legacy_encoding(path)?;
         self.document_available(path)?;
         self.check_document_version(path, expected_version)?;
         self.save_checked(path, content, expected_version)?;
@@ -394,7 +427,7 @@ impl Persistence {
         let bytes = regular_bytes(path)?;
         let disk_version = digest(&bytes);
         let content = encryption::decrypt(&bytes, password).map_err(|message| PersistenceError::new("Encryption", message, &[path]))?;
-        Ok(crate::models::NoteContent { id: display(path), content, disk_version })
+        Ok(crate::models::NoteContent { id: display(path), content, disk_version, encoding: "UTF-8".into(), read_only: false })
     }
 
     pub fn write_encrypted_document(&self, path: &Path, content: &str, password: &str, expected_version: &str) -> Result<String> {
@@ -590,7 +623,7 @@ impl Persistence {
         }
         catalog.documents.insert(id.clone(), Document { active_path: Some(target.clone()), display_path: Some(requested_target), retired_paths: Vec::new(), annotations: None, versions: Vec::new(), pinned: false });
         let mut outcome = self.execute(catalog, journal, Some(id), Vec::new())?;
-        outcome.snapshot = Some(crate::models::NoteContent { id: outcome.path.clone(), content: String::new(), disk_version: digest(b"") });
+        outcome.snapshot = Some(crate::models::NoteContent { id: outcome.path.clone(), content: String::new(), disk_version: digest(b""), encoding: "UTF-8".into(), read_only: false });
         Ok(outcome)
     }
     pub fn copy_document(&self, source: &Path, target: &Path, content: &str, annotation_draft: Option<&str>, password: Option<&str>, allow_warnings: bool) -> Result<MutationOutcome> {
@@ -648,7 +681,7 @@ impl Persistence {
         }
         catalog.documents.insert(id.clone(), Document { active_path: Some(target), display_path: Some(shown.clone()), retired_paths: Vec::new(), annotations, versions: Vec::new(), pinned: false });
         let mut outcome = self.execute(catalog, journal, Some(id), plan.warnings)?;
-        outcome.snapshot = Some(crate::models::NoteContent { id: display(&shown), content: content.to_string(), disk_version: body.sha256 });
+        outcome.snapshot = Some(crate::models::NoteContent { id: display(&shown), content: content.to_string(), disk_version: body.sha256, encoding: "UTF-8".into(), read_only: false });
         Ok(outcome)
     }
 
@@ -752,7 +785,7 @@ impl Persistence {
         doc.active_path = Some(target);
         doc.display_path = Some(target_shown.clone());
         catalog.documents.insert(id.clone(), doc);
-        let snapshot = crate::models::NoteContent { id: display(&target_shown), content, disk_version };
+        let snapshot = crate::models::NoteContent { id: display(&target_shown), content, disk_version, encoding: "UTF-8".into(), read_only: false };
         if journal.actions.is_empty() { return Ok(MutationOutcome { document_id: Some(id), path: display(&target_shown), warnings: Vec::new(), snapshot: Some(snapshot) }); }
         let mut outcome = self.execute(catalog, journal, Some(id), Vec::new())?;
         outcome.snapshot = Some(snapshot);

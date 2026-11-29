@@ -129,7 +129,7 @@ function editorStateFixture(h, path) {
     lineNumbers: empty, highlightActiveLine: empty, highlightActiveLineGutter: empty,
     history: require('@codemirror/commands').history, indentOnInput: empty, bracketMatching: empty, tabSnippets: empty,
     markdown: empty, markdownLanguage: {}, languages: [], syntaxHighlighting: empty,
-    defaultHighlightStyle: {}, wikilinks: empty, imagePasteExtension: empty, imagePreviewExtension: empty,
+    defaultHighlightStyle: {}, wikilinks: empty, richPasteExtension: empty, filePasteExtension: empty, headingCopyExtension: empty, imagePasteExtension: empty, imagePreviewExtension: empty, tableEditing: empty, tableIsActive: () => false, runTableCommand: () => false,
     smartListKeymap: [], textFormattingKeymap: [], defaultKeymap: [], historyKeymap: [], searchKeymap: [], indentWithTab: {},
     lastEditorContentRef: { current: h.s().activeContent }, lastEditorRevisionRef: { current: h.s().getDocumentRevision(path) },
     suppressEditorSync: { current: true },

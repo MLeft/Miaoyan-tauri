@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useState, useRef, lazy, Suspense } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { stat } from '@tauri-apps/plugin-fs';
@@ -29,6 +29,8 @@ import { useEditorStore } from './stores/editor-store';
 import type { ViewMode } from './stores/editor-store';
 import { open } from '@tauri-apps/plugin-dialog';
 import i18n from './i18n';
+import { applyThemeToDocument, resolveIsDark, resolveTheme } from './theme';
+import { BrandLockup, FramelessBar, IS_MAC, MacTrafficLights, WindowsCaptionButtons } from './components/shared/WindowChrome';
 
 const Editor = lazy(() => import('./components/editor/Editor').then(module => ({ default: module.Editor })));
 const PdfViewer = lazy(() => import('./components/pdf/PdfViewer').then(module => ({ default: module.PdfViewer })));
@@ -123,6 +125,7 @@ function ToolbarButton({ onClick, active, title, disabled, children }: {
       style={{
         width: '28px',
         height: '28px',
+        borderRadius: 'var(--radius-selection)',
         color: active ? 'var(--accent-icon)' : 'var(--toolbar-icon-inactive)',
         backgroundColor: 'transparent',
         opacity: disabled ? 0.35 : 1,
@@ -162,6 +165,7 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
   const showToc = useEditorStore((s) => s.showToc);
   const toggleToc = useEditorStore((s) => s.toggleToc);
   const activeNotePath = useNotesStore((s) => s.activeNote?.path);
+  const activeTitle = useNotesStore((s) => s.activeNote?.title || 'MiaoYan');
   const isPdfActive = !!activeNotePath && isPdfPath(activeNotePath);
   const { updateConfig } = useSettingsStore();
 
@@ -169,24 +173,29 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
     updateConfig({ show_sidebar: !config.show_sidebar });
   };
 
-  return (
-    <div
-      className="h-[40px] flex items-center select-none"
-      style={{ backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)' }}
-    >
-      {/* 左侧拖动区 - macOS 交通灯空间 */}
-      <div className="w-20 h-full" data-tauri-drag-region onMouseDown={() => getCurrentWindow().startDragging()} />
+  const startDrag = (event: React.MouseEvent) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    void getCurrentWindow().startDragging();
+  };
 
-      {/* 中间拖动区 - 弹性扩展填满剩余空间 */}
-      <div className="flex-1 h-full" data-tauri-drag-region onMouseDown={() => getCurrentWindow().startDragging()} />
+  return (
+    <header
+      className="app-titlebar h-[52px] flex items-center select-none flex-shrink-0"
+      style={{ backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--hairline)' }}
+      onMouseDown={startDrag}
+    >
+      <MacTrafficLights />
+      <BrandLockup />
+      <ToolbarButton onClick={toggleSidebar} active={config.show_sidebar} title={`${t('toolbar.toggleSidebar')} (Cmd+1)`}>
+        <IconSidebar />
+      </ToolbarButton>
+      <span className="w-px h-4 mx-1" style={{ backgroundColor: 'var(--hairline)' }} />
+      <div className="app-doc-title" data-tauri-drag-region>{activeTitle}</div>
+      <div className="flex-1 h-full" data-tauri-drag-region />
 
       {/* 右侧按钮组 - 不设置 drag-region */}
       {/* Order mirrors original MiaoYan: List → Format → Split → Preview → Presentation */}
       <div className="flex items-center gap-0.5 px-2 flex-shrink-0">
-        <ToolbarButton onClick={toggleSidebar} active={config.show_sidebar} title={`${t('toolbar.toggleSidebar')} (Cmd+1)`}>
-          <IconSidebar />
-        </ToolbarButton>
-        <span className="w-px h-4 mx-1" style={{ backgroundColor: 'var(--border)' }} />
         <ToolbarButton onClick={onFormat} title={`${t('toolbar.format')} (Cmd+Shift+L)`} disabled={isPdfActive}>
           <IconFormat />
         </ToolbarButton>
@@ -196,7 +205,7 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
         <ToolbarButton onClick={() => setViewMode('preview')} active={viewMode === 'preview'} title={`${t('toolbar.view')} (Cmd+3)`} disabled={isPdfActive}>
           <IconPreview />
         </ToolbarButton>
-        <span className="w-px h-4 mx-1" style={{ backgroundColor: 'var(--border)' }} />
+        <span className="w-px h-4 mx-1" style={{ backgroundColor: 'var(--hairline)' }} />
         <ToolbarButton onClick={toggleToc} active={showToc} title={t('toolbar.toc')} disabled={isPdfActive}>
           <IconTOC />
         </ToolbarButton>
@@ -210,7 +219,8 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
           <IconSettings />
         </ToolbarButton>
       </div>
-    </div>
+      <WindowsCaptionButtons />
+    </header>
   );
 }
 
@@ -229,7 +239,7 @@ function EditorPane() {
     // Always try to scroll the editor (works in editor/split modes)
     window.dispatchEvent(new CustomEvent('editor-scroll-to-line', { detail: { line } }));
     // Also directly scroll preview iframe (needed in preview mode where editor is hidden)
-    const iframe = document.querySelector('iframe[src="/preview.html"]') as HTMLIFrameElement;
+    const iframe = document.querySelector('iframe[src^="/preview-app.html"]') as HTMLIFrameElement;
     if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage({ type: 'scrollToLine', line }, '*');
     }
@@ -308,7 +318,7 @@ function WelcomeScreen() {
   };
 
   return (
-    <div className="h-screen flex items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="h-full flex items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="text-center">
         <h1 className="text-3xl font-light mb-2" style={{ color: 'var(--text-primary)' }}>MiaoYan</h1>
         <p className="mb-6" style={{ color: 'var(--text-secondary)' }}>A lightweight Markdown editor</p>
@@ -423,17 +433,27 @@ export default function App() {
   }, [loadConfig]);
 
   if (!initialized || !loaded) {
-    return <div role="status" className="h-screen flex items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-secondary)' }}>{t('app.loading')}</div>;
+    return (
+      <div className="h-screen flex flex-col" style={{ background: 'var(--app-backdrop, var(--bg-primary))' }}>
+        <FramelessBar title="MiaoYan" />
+        <div role="status" className="flex-1 flex items-center justify-center" style={{ color: 'var(--text-secondary)' }}>{t('app.loading')}</div>
+      </div>
+    );
   }
   if (loadError) {
-    return <div className="h-screen flex items-center justify-center p-8" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
-      <div role="alert" className="max-w-xl space-y-4">
-        <h1 className="text-lg font-medium">{t('app.configLoadFailed')}</h1>
-        <p>{t('app.configPreserved')}</p>
-        <p className="text-sm break-all" style={{ color: 'var(--text-secondary)' }}>{loadError}</p>
-        <button className="rounded px-4 py-2" style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }} onClick={() => void loadConfig()}>{t('app.retryConfig')}</button>
+    return (
+      <div className="h-screen flex flex-col" style={{ background: 'var(--app-backdrop, var(--bg-primary))' }}>
+        <FramelessBar title="MiaoYan" />
+        <div className="flex-1 flex items-center justify-center p-8" style={{ color: 'var(--text-primary)' }}>
+          <div role="alert" className="max-w-xl space-y-4">
+            <h1 className="text-lg font-medium">{t('app.configLoadFailed')}</h1>
+            <p>{t('app.configPreserved')}</p>
+            <p className="text-sm break-all" style={{ color: 'var(--text-secondary)' }}>{loadError}</p>
+            <button className="rounded px-4 py-2" style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }} onClick={() => void loadConfig()}>{t('app.retryConfig')}</button>
+          </div>
+        </div>
       </div>
-    </div>;
+    );
   }
   return <AppContent />;
 }
@@ -445,6 +465,7 @@ function AppContent() {
   const loadNotes = useNotesStore((s) => s.loadNotes);
   const closing = useNotesStore((s) => s.closing);
   const [themeClass, setThemeClass] = useState('');
+  const activeTheme = useMemo(() => resolveTheme(config), [config.theme_id, config.custom_themes]);
   const [showSettings, setShowSettings] = useState(false);
   const [showPresentation, setShowPresentation] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -452,6 +473,7 @@ function AppContent() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastBusy, setToastBusy] = useState(false);
   const [toastType, setToastType] = useState<ToastType>('success');
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
 
   // Listen for global show-toast events (from Preview, iframe, etc.)
   useEffect(() => {
@@ -462,6 +484,7 @@ function AppContent() {
         setToastMessage(msg);
         setToastBusy(typeof detail === 'object' && !!detail?.busy);
         setToastType(typeof detail === 'object' && detail?.type === 'warning' ? 'warning' : 'success');
+        setToastAction(typeof detail === 'object' && detail?.actionLabel && typeof detail?.action === 'function' ? { label: detail.actionLabel, run: detail.action } : null);
         setToastVisible(true);
       }
     };
@@ -611,16 +634,18 @@ function AppContent() {
   useEffect(() => {
     if (!loaded) return;
     const applyTheme = () => {
-      if (config.theme === 'dark') setThemeClass('dark');
-      else if (config.theme === 'light') setThemeClass('');
-      else setThemeClass(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '');
+      const isDark = resolveIsDark(config.theme);
+      setThemeClass(isDark ? 'dark' : '');
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      applyThemeToDocument(activeTheme, isDark);
     };
     applyTheme();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = () => { if (config.theme === 'system') applyTheme(); };
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [config.theme, loaded]);
+  }, [config.theme, loaded, activeTheme]);
 
   useEffect(() => {
     if (config.language && config.language !== i18n.language) {
@@ -719,6 +744,14 @@ function AppContent() {
     return () => { unlisten?.(); };
   }, [loaded]);
 
+  // External configuration updates (Studio MCP writes config.json)
+  useEffect(() => {
+    const unlisten = listen<import('./types').AppConfig>('miaoyan://config-changed', (event) => {
+      useSettingsStore.getState().applyExternalConfig(event.payload);
+    });
+    return () => { unlisten.then(fn => fn()); };
+  }, []);
+
   // Deep-link handler
   useEffect(() => {
     const unlisten = onOpenUrl((urls) => {
@@ -762,10 +795,24 @@ function AppContent() {
         e.preventDefault();
         if (!pdfActive) handleFormat();
       }
+      if (mod && e.key === 't' && e.shiftKey && !pdfActive) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('editor-clean-typography'));
+      }
+
       // Cmd/Ctrl+S: explicitly retry/drain the active document's save queue.
       if (mod && !e.shiftKey && e.key === 's') {
         e.preventDefault();
         void useNotesStore.getState().saveCurrentNote();
+      }
+      // Cmd-Z outside the editor: undo the active note, matching the original app.
+      if (mod && !e.shiftKey && e.key === 'z') {
+        const element = document.activeElement as HTMLElement | null;
+        const editing = !!element?.closest('.cm-editor, input, textarea, [contenteditable="true"]');
+        if (!editing) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('editor-undo'));
+        }
       }
       // Cmd+W: close active tab
       if (mod && !e.shiftKey && e.key === 'w') {
@@ -782,11 +829,17 @@ function AppContent() {
         const nextIdx = e.shiftKey ? (idx - 1 + openTabs.length) % openTabs.length : (idx + 1) % openTabs.length;
         switchTab(openTabs[nextIdx].path);
       }
-      // Cmd+F: PDF 内搜索 / 侧边栏搜索
+      // Cmd+F: PDF / 预览内查找 / 侧边栏搜索
       if (mod && !e.shiftKey && e.key === 'f') {
         e.preventDefault();
         if (pdfActive) {
           window.dispatchEvent(new CustomEvent('pdf-focus-search'));
+          return;
+        }
+        const mode = useEditorStore.getState().viewMode;
+        const previewFocused = document.activeElement?.tagName === 'IFRAME';
+        if (mode !== 'editor' && (mode === 'preview' || previewFocused)) {
+          window.dispatchEvent(new CustomEvent('preview-find-open'));
           return;
         }
         // Ensure sidebar is visible
@@ -835,11 +888,16 @@ function AppContent() {
   }
 
   if (!config.storage_path) {
-    return <div className={themeClass}><WelcomeScreen /></div>;
+    return (
+      <div className={`h-screen flex flex-col ${themeClass}`} style={{ background: 'var(--app-backdrop, var(--bg-primary))' }}>
+        <FramelessBar title="MiaoYan" />
+        <div className="flex-1 min-h-0"><WelcomeScreen /></div>
+      </div>
+    );
   }
 
   return (
-    <div inert={closing !== null} className={`h-screen flex flex-col ${themeClass}`} style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div inert={closing !== null} className={`h-screen flex flex-col ${themeClass}`} style={{ background: 'var(--app-backdrop, var(--bg-primary))' }}>
       <Toolbar
         onOpenSettings={() => setShowSettings(true)}
         onTogglePresentation={() => setShowPresentation(true)}
@@ -858,11 +916,11 @@ function AppContent() {
             <EditorPane />
           </Allotment.Pane>
         </Allotment>
-        {showExport && <ExportMenu onClose={() => setShowExport(false)} showToast={(msg) => { setToastMessage(msg); setToastType('success'); setToastVisible(true); }} />}
+        {showExport && <ExportMenu onClose={() => setShowExport(false)} showToast={(msg, type) => { setToastMessage(msg); setToastType(type ?? 'success'); setToastVisible(true); }} />}
       </div>
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
       {showPresentation && <PresentationMode onClose={() => setShowPresentation(false)} />}
-      <Toast message={toastMessage} visible={toastVisible} busy={toastBusy} type={toastType} onClose={() => setToastVisible(false)} />
+      <Toast message={toastMessage} visible={toastVisible} busy={toastBusy} type={toastType} actionLabel={toastAction?.label} onAction={toastAction?.run} onClose={() => { setToastVisible(false); setToastAction(null); }} />
     </div>
   );
 }

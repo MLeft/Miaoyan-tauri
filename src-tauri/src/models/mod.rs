@@ -20,6 +20,10 @@ pub struct NoteContent {
     pub id: String,
     pub content: String,
     pub disk_version: String,
+    #[serde(default = "default_utf8_encoding")]
+    pub encoding: String,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +38,10 @@ pub struct Project {
 pub struct AppConfig {
     pub storage_path: String,
     pub theme: String,
+    #[serde(default = "default_theme_id")]
+    pub theme_id: String,
+    #[serde(default = "default_custom_themes")]
+    pub custom_themes: serde_json::Value,
     pub language: String,
     pub editor_font_family: String,
     pub editor_font_size: u32,
@@ -70,6 +78,14 @@ pub struct AppConfig {
     pub extra_folders: Vec<String>,
     #[serde(default)]
     pub debug_log: bool,
+    #[serde(default)]
+    pub s3_endpoint: String,
+    #[serde(default)]
+    pub s3_bucket: String,
+    #[serde(default)]
+    pub s3_region: String,
+    #[serde(default)]
+    pub s3_public_base: String,
 }
 
 impl Default for AppConfig {
@@ -77,11 +93,13 @@ impl Default for AppConfig {
         Self {
             storage_path: String::new(),
             theme: "system".to_string(),
+            theme_id: default_theme_id(),
+            custom_themes: default_custom_themes(),
             language: "en".to_string(),
             editor_font_family: "ui-monospace".to_string(),
-            editor_font_size: 15,
+            editor_font_size: 16,
             preview_font_family: "system-ui".to_string(),
-            preview_font_size: 15,
+            preview_font_size: 16,
             code_font_family: "Menlo, monospace".to_string(),
             show_sidebar: true,
             show_notes_list: true,
@@ -100,12 +118,28 @@ impl Default for AppConfig {
             image_upload_service: default_image_upload_service(),
             extra_folders: Vec::new(),
             debug_log: false,
+            s3_endpoint: String::new(),
+            s3_bucket: String::new(),
+            s3_region: "auto".to_string(),
+            s3_public_base: String::new(),
         }
     }
 }
 
 fn default_button_display() -> String {
     "always".to_string()
+}
+
+fn default_utf8_encoding() -> String {
+    "UTF-8".to_string()
+}
+
+fn default_theme_id() -> String {
+    "paper-ink".to_string()
+}
+
+fn default_custom_themes() -> serde_json::Value {
+    serde_json::json!([])
 }
 
 fn default_preview_width() -> String {
@@ -125,7 +159,7 @@ fn default_presentation_font_size() -> f64 {
 }
 
 fn default_line_height() -> f64 {
-    1.3
+    1.7
 }
 
 fn default_line_spacing() -> f64 {

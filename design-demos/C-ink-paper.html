@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>妙言 · 在噪音里写作</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* ───────────────────────────────────────────────
+   妙言 C · 纸页与页边注
+   方向依据：原研哉「白 / 空 / 间」——界面先成为
+   一张能承载文字的纸，再谈界面本身。
+   ─────────────────────────────────────────────── */
+
+@font-face{
+  font-family:'JinKai';
+  src:url('assets/TsangerJinKai02-W04.ttf') format('truetype');
+  font-display:swap;
+}
+
+:root{
+  --desk:#ECE7DB;
+  --sidebar:#F1EDE3;
+  --paper:#F7F4EC;
+  --paper-hi:#FBF8F1;
+  --tab:#E7E1D4;
+  --ink:#1B1B1B;
+  --ink-2:#3D3A34;
+  --ink-3:#5A554B;
+  --ink-4:#726B5D;
+  --ink-5:#6B6455;
+  --hair:#DCD5C6;
+  --hair-2:#E6E0D2;
+  --hair-soft:#EDE7DA;
+  --red:#B23A2E;
+  --seal-bg:#B23A2E;
+  --seal-fg:#F3EEE3;
+  --jade:#4F5D4C;
+  --sel:#EDE6D6;
+  --hover:#E6E0D2;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,serif;
+  --kai:'JinKai',"Noto Serif SC",SimSun,serif;
+  --mono:ui-monospace,'Cascadia Code',Consolas,monospace;
+}
+
+html[data-theme="dark"]{
+  --desk:#141516;
+  --sidebar:#191A1B;
+  --paper:#1E1F20;
+  --paper-hi:#232425;
+  --tab:#242526;
+  --ink:#EDE8DD;
+  --ink-2:#D8D2C4;
+  --ink-3:#B4AE9F;
+  --ink-4:#A9A292;
+  --ink-5:#918A7D;
+  --hair:#333430;
+  --hair-2:#2A2B27;
+  --hair-soft:#262723;
+  --red:#D66A5A;
+  --seal-bg:#C0473A;
+  --seal-fg:#F3EEE3;
+  --jade:#93A18C;
+  --sel:#26241F;
+  --hover:#242522;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;padding:0;overflow:hidden}
+body{
+  background:var(--desk);
+  color:var(--ink);
+  font-family:var(--serif);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font-family:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+::selection{background:var(--sel);color:var(--ink)}
+
+.window{height:100%;display:flex;flex-direction:column;min-height:0}
+
+/* ── 窗框 ───────────────────────────────────── */
+.titlebar{
+  flex:0 0 38px;height:38px;display:flex;align-items:center;
+  padding:0 20px;gap:16px;background:var(--desk);
+  border-bottom:1px solid var(--hair);
+  user-select:none;position:relative;
+}
+.lights{display:flex;gap:7px;align-items:center}
+.light{width:11px;height:11px;border-radius:50%;border:1px solid var(--ink-5);background:transparent;opacity:.5}
+.lights:hover .light{opacity:.95}
+.win-title{
+  position:absolute;left:50%;top:0;height:38px;display:flex;align-items:center;
+  transform:translateX(-50%);
+  font-size:12px;letter-spacing:.18em;color:var(--ink-3);
+}
+
+/* ── 主体 ───────────────────────────────────── */
+.main{flex:1;display:flex;min-height:0}
+body.sidebar-closed .sidebar{width:0;flex-basis:0;border-right-color:transparent}
+body.sidebar-closed .sidebar-inner{opacity:0}
+
+/* 目录页 */
+.sidebar{
+  width:264px;flex:0 0 264px;min-height:0;
+  background:var(--sidebar);border-right:1px solid var(--hair);
+  transition:width .3s cubic-bezier(.4,0,.2,1),flex-basis .3s cubic-bezier(.4,0,.2,1);
+  overflow:hidden;
+}
+.sidebar-inner{
+  width:264px;height:100%;display:flex;flex-direction:column;
+  transition:opacity .18s ease;user-select:none;
+}
+.side-head{padding:24px 24px 0;display:flex;align-items:baseline;justify-content:space-between}
+.side-head h2{
+  margin:0;font-family:var(--kai);font-size:16px;font-weight:400;
+  letter-spacing:.34em;color:var(--ink);
+}
+.side-head span{font-size:10px;letter-spacing:.18em;color:var(--ink-5)}
+
+.search{
+  margin:16px 24px 0;padding-bottom:8px;border-bottom:1px solid var(--hair);
+  display:flex;align-items:center;gap:8px;
+}
+.search svg{width:12px;height:12px;flex:0 0 12px;color:var(--ink-5);opacity:.8}
+.search input{
+  width:100%;border:0;background:transparent;outline:none;
+  font-family:var(--kai);font-size:12.5px;letter-spacing:.05em;color:var(--ink);
+  padding:0;
+}
+.search input::placeholder{color:var(--ink-5);opacity:.85}
+.search:focus-within{border-bottom-color:var(--ink-4)}
+
+.index{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 10px 24px}
+.index::-webkit-scrollbar{width:0}
+
+.chapter{
+  display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;
+  padding:11px 0 11px 6px;margin-left:-6px;border-radius:1px;
+  position:relative;
+}
+.chapter.clickable{cursor:pointer}
+.chapter.clickable:hover{background:var(--hover)}
+.chapter .no{
+  font-family:var(--serif);font-size:10.5px;letter-spacing:.1em;
+  color:var(--ink-4);font-variant-numeric:tabular-nums;
+}
+.chapter .name{
+  font-family:var(--kai);font-size:15px;letter-spacing:.12em;color:var(--ink);
+  display:flex;align-items:center;gap:7px;
+}
+.chapter .count{
+  font-family:var(--serif);font-size:10px;letter-spacing:.1em;color:var(--ink-4);
+  font-variant-numeric:tabular-nums;
+}
+.chapter .chev{
+  width:8px;height:8px;color:var(--ink-5);opacity:0;
+  transition:transform .2s,opacity .2s;
+}
+.chapter:hover .chev{opacity:.9}
+.chapter.open .chev{opacity:.9;transform:rotate(90deg)}
+
+.files{padding:4px 0 10px}
+.file{
+  display:flex;align-items:baseline;gap:7px;
+  padding:6px 8px 6px 30px;position:relative;cursor:pointer;
+  border-radius:1px;
+}
+.file::before{
+  content:'';position:absolute;left:15px;top:17px;
+  width:7px;height:1px;background:var(--ink-5);opacity:.7;
+}
+.file:hover{background:var(--hover)}
+.file .name{
+  font-family:var(--kai);font-size:13px;letter-spacing:.06em;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.file .leader{flex:1;border-bottom:1px dotted var(--hair);transform:translateY(-3px);min-width:6px}
+.file .date{
+  font-family:var(--serif);font-size:9.5px;letter-spacing:.06em;color:var(--ink-5);
+  font-variant-numeric:tabular-nums;flex:0 0 auto;
+}
+.file.active .name{color:var(--ink)}
+.file.active::before{width:9px;height:2px;background:var(--red);left:13px;top:17px;opacity:1}
+.file.active .date{color:var(--ink-4)}
+
+.side-colophon{
+  margin-top:auto;padding:16px 24px 18px;border-top:1px solid var(--hair-2);
+  font-size:9.5px;letter-spacing:.16em;color:var(--ink-5);line-height:2;
+}
+.side-colophon b{font-weight:400;color:var(--ink-4)}
+.side-new{
+  border-top:1px solid var(--hair-2);padding:13px 24px;width:100%;
+  display:flex;align-items:center;justify-content:space-between;
+  color:var(--ink-3);font-size:12px;letter-spacing:.1em;
+}
+.side-new:hover{color:var(--ink);background:var(--hover)}
+.side-new .l{display:flex;align-items:center;gap:8px;font-family:var(--kai)}
+.side-new svg{width:13px;height:13px;color:var(--ink-4)}
+.side-new .k{font-family:var(--serif);font-size:9.5px;letter-spacing:.1em;color:var(--ink-5)}
+
+/* ── 工作区 ─────────────────────────────────── */
+.workspace{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+
+/* 书眉 */
+.runninghead{
+  flex:0 0 42px;height:42px;display:flex;align-items:center;
+  padding:0 20px 0 22px;border-bottom:1px solid var(--hair);
+  user-select:none;
+}
+.rh-left{display:flex;align-items:baseline;gap:12px;min-width:0}
+.rh-mark{font-size:10px;letter-spacing:.3em;color:var(--red);transform:translateY(-1px)}
+.rh-rule{width:20px;height:1px;background:var(--hair);align-self:center}
+.rh-title{
+  font-family:var(--kai);font-size:12px;letter-spacing:.2em;color:var(--ink-3);
+  white-space:nowrap;
+}
+.rh-date{font-size:9.5px;letter-spacing:.14em;color:var(--ink-5);font-variant-numeric:tabular-nums}
+.rh-tools{margin-left:auto;display:flex;align-items:center;gap:1px}
+.tbtn{
+  width:28px;height:28px;display:grid;place-items:center;position:relative;
+  color:var(--ink-4);opacity:.55;
+  transition:opacity .22s ease,color .22s ease,background-color .22s ease;
+}
+.runninghead:hover .tbtn{opacity:.88}
+.tbtn:hover{opacity:1;color:var(--ink);background:var(--hover)}
+.tbtn.on{opacity:1;color:var(--ink)}
+.tbtn.on::after{
+  content:'';position:absolute;left:9px;right:9px;bottom:3px;height:1px;background:var(--red);
+}
+.tbtn svg{width:17px;height:17px;display:block}
+.tbtn svg *[stroke]{stroke-width:1.35}
+.rh-sep{width:1px;height:14px;background:var(--hair);margin:0 7px}
+
+/* ── 纸面 ───────────────────────────────────── */
+.sheetwrap{flex:1;min-height:0;padding:31px 28px 16px 20px;position:relative}
+.sheet{
+  height:100%;min-height:0;position:relative;
+  background:var(--paper);
+  border:1px solid var(--hair);
+  display:flex;flex-direction:column;
+}
+.sheet::after{
+  content:'';position:absolute;top:7px;bottom:7px;right:-5px;width:3px;
+  border-left:1px solid var(--hair);border-right:1px solid var(--hair);
+  opacity:.55;pointer-events:none;
+}
+
+/* 书签式标签，紧贴纸面顶边 */
+.tabs{
+  position:absolute;left:22px;top:-31px;height:32px;z-index:5;
+  display:flex;align-items:flex-end;gap:3px;
+}
+.tab{
+  height:30px;padding:0 17px;display:flex;align-items:center;gap:7px;
+  border:1px solid var(--hair);border-bottom:1px solid var(--hair);
+  background:var(--tab);color:#5F5A4F;
+  font-family:var(--kai);font-size:12px;letter-spacing:.1em;
+  border-radius:2px 2px 0 0;position:relative;top:0;
+  transition:color .18s,background-color .18s;
+}
+html[data-theme="dark"] .tab{color:var(--ink-3)}
+.tab:hover{color:var(--ink-2)}
+.tab.on{
+  height:31px;background:var(--paper);color:var(--ink);
+  border-bottom-color:var(--paper);z-index:2;
+}
+.tab.on::before{
+  content:'';position:absolute;left:-1px;right:-1px;top:-1px;height:2px;background:var(--red);
+}
+.tab .dot{width:4px;height:4px;border-radius:50%;background:var(--red);display:none}
+.tab.dirty .dot{display:block}
+
+.sheet-body{
+  flex:1;min-height:0;display:grid;
+  grid-template-columns:416px minmax(0,1fr) 196px;
+  overflow:hidden;
+}
+
+/* 手稿（编辑） */
+.editor{
+  min-height:0;overflow-y:auto;padding:38px 24px 40px 62px;
+  border-right:0;
+}
+.editor::-webkit-scrollbar{width:5px}
+.editor::-webkit-scrollbar-thumb{background:var(--hair);border-radius:0}
+
+.code{font-family:var(--mono);font-size:14px;line-height:1.9;color:var(--ink-2)}
+.ln{display:flex;gap:14px;padding:0 8px 0 0;margin-left:-8px;border-radius:1px}
+.ln .no{
+  flex:0 0 20px;text-align:right;font-family:var(--serif);font-size:9.5px;
+  line-height:26.6px;color:var(--ink-5);opacity:.7;user-select:none;
+  font-variant-numeric:tabular-nums;
+}
+.ln .tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+.ln.cur{background:var(--sel)}
+.ln.cur .no{color:var(--ink-3);opacity:1}
+.m{color:var(--ink-5)}
+.h{color:var(--ink)}
+.q{color:var(--jade)}
+.k{color:var(--jade)}
+.codemark{background:var(--sel);color:var(--ink);padding:0 2px}
+.caret{
+  display:inline-block;width:1px;height:15px;background:var(--ink);
+  vertical-align:-2px;margin-left:1px;
+  animation:blink 1.15s steps(1,end) infinite;
+}
+@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+
+/* 正文（预览） */
+.preview{
+  min-height:0;overflow-y:auto;
+  border-left:1px solid var(--hair-2);
+  padding:38px 30px 42px 36px;
+}
+.preview::-webkit-scrollbar{width:5px}
+.preview::-webkit-scrollbar-thumb{background:var(--hair)}
+
+.doc{max-width:440px;font-family:var(--kai);color:var(--ink)}
+.doc-eyebrow{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--serif);font-size:9.5px;letter-spacing:.2em;color:var(--ink-4);
+  font-variant-numeric:tabular-nums;margin-bottom:16px;
+}
+.doc-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:28px}
+.doc h1{
+  margin:0;font-family:var(--kai);font-weight:400;
+  font-size:34px;line-height:1.32;letter-spacing:.1em;color:var(--ink);
+  padding-top:2px;
+}
+.seal{
+  flex:0 0 auto;width:42px;height:42px;
+  display:grid;place-items:center;
+  background:var(--seal-bg);color:var(--seal-fg);
+  font-family:var(--kai);font-size:25px;line-height:1;
+  border-radius:2px;transform:rotate(-2.4deg) translateY(0);
+  clip-path:polygon(1.5% 0%,99% 1.5%,100% 96%,96% 100%,2% 98.5%,0% 52%);
+  position:relative;
+  user-select:none;
+}
+.seal::after{
+  content:'';position:absolute;inset:3px;
+  border:1px solid rgba(247,244,236,.5);
+  clip-path:polygon(0 0,100% 1%,99% 100%,0 99%);
+}
+
+.quote{
+  margin:0 0 30px;padding:3px 0 3px 18px;
+  border-left:1px solid var(--hair);
+  font-size:15px;line-height:1.95;letter-spacing:.04em;color:var(--jade);
+}
+.doc p{margin:0 0 20px;font-size:16px;line-height:1.95;letter-spacing:.02em;color:var(--ink)}
+.doc p.body{text-indent:2em;text-align:justify;text-justify:inter-ideograph}
+.doc p.lead{margin-bottom:14px;color:var(--ink-2)}
+.doc code{
+  font-family:var(--mono);font-size:12.5px;
+  background:var(--sel);color:var(--ink);
+  padding:1px 5px;border-radius:2px;letter-spacing:0;
+}
+.ref{
+  font-family:var(--serif);font-size:9px;color:var(--red);letter-spacing:.02em;
+  vertical-align:super;letter-spacing:0;margin-left:2px;
+  cursor:pointer;
+}
+.doc ol{list-style:none;margin:0 0 22px;padding:0}
+.doc ol li{
+  display:grid;grid-template-columns:26px 1fr;gap:8px;
+  font-size:16px;line-height:1.95;color:var(--ink);margin-bottom:2px;
+}
+.doc ol li::before{
+  content:counter(item,decimal-leading-zero);counter-increment:item;
+  font-family:var(--serif);font-size:10px;letter-spacing:.08em;
+  color:var(--ink-4);line-height:31.2px;font-variant-numeric:tabular-nums;
+}
+.doc ol{counter-reset:item}
+.doc ol li:nth-child(-n+9){}
+.check{list-style:none;margin:0 0 24px;padding:0}
+.check li{
+  display:flex;align-items:flex-start;gap:10px;
+  font-size:16px;line-height:1.9;color:var(--ink);padding:3px 0;
+}
+.check .box{
+  flex:0 0 12px;width:12px;height:12px;border:1px solid var(--ink-4);
+  margin-top:11px;display:grid;place-items:center;border-radius:1px;
+}
+.check .box svg{width:9px;height:9px;color:var(--jade);display:none}
+.check li.done .box{border-color:var(--jade)}
+.check li.done .box svg{display:block}
+.check li.done span.txt{color:var(--ink-2)}
+.coda{
+  margin:8px 0 0;font-size:15px;line-height:2;letter-spacing:.04em;color:var(--ink-3);
+}
+.coda::before{
+  content:'';display:block;width:26px;height:1px;background:var(--ink-4);
+  margin:22px 0 18px;opacity:.75;
+}
+.flash{background:var(--sel);transition:background-color .5s ease}
+
+/* 页边注 */
+.notes{
+  position:relative;min-height:0;overflow:hidden;
+  padding:26px 18px 0 22px;
+  font-family:var(--kai);
+  transition:padding .25s ease;
+}
+.notes-rule{
+  position:absolute;left:0;top:44px;bottom:56px;width:1px;background:var(--hair-2);
+}
+.notes-head{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  position:relative;z-index:1;
+}
+.notes-head .lab{
+  font-family:var(--serif);font-size:9.5px;letter-spacing:.2em;color:var(--ink-5);
+}
+.notes-head .num{color:var(--ink-4);letter-spacing:.06em}
+.notes-toggle{
+  width:18px;height:18px;display:grid;place-items:center;color:var(--ink-5);
+  border:1px solid transparent;
+}
+.notes-toggle:hover{color:var(--ink);border-color:var(--hair)}
+.notes-toggle svg{width:7px;height:7px;transform:rotate(0deg);transition:transform .2s}
+body[data-notes="off"] .notes-toggle svg{transform:rotate(180deg)}
+
+.note{
+  position:absolute;left:22px;right:12px;
+  padding-left:14px;cursor:pointer;
+}
+.note::before{
+  content:'';position:absolute;left:0;top:2px;width:2px;height:20px;background:var(--red);
+}
+.note-no{
+  font-family:var(--serif);font-size:9px;letter-spacing:.18em;color:var(--red);
+  margin-bottom:5px;
+}
+.note p{
+  margin:0;font-size:12px;line-height:1.85;letter-spacing:.02em;color:var(--ink-3);
+}
+.note:hover p{color:var(--ink)}
+.note[data-target="b2"]{top:140px}
+.note[data-target="b4"]{top:300px}
+
+body[data-notes="off"] .sheet-body{grid-template-columns:416px minmax(0,1fr) 32px}
+body[data-notes="off"] .notes{padding-left:6px;padding-right:6px}
+body[data-notes="off"] .notes-rule{left:0}
+body[data-notes="off"] .note,body[data-notes="off"] .notes-head .lab,
+body[data-notes="off"] .notes-head .num{display:none}
+body[data-notes="off"] .notes-head{justify-content:center}
+body[data-notes="off"] .notes-vert{display:block}
+.notes-vert{
+  display:none;writing-mode:vertical-rl;margin:18px auto 0;
+  font-family:var(--serif);font-size:10px;letter-spacing:.3em;color:var(--ink-5);
+}
+
+/* 视图模式 */
+body[data-view="edit"] .preview,
+body[data-view="edit"] .notes{display:none}
+body[data-view="edit"] .sheet-body{grid-template-columns:minmax(0,1fr)}
+body[data-view="edit"] .editor{padding:56px 48px 48px;display:flex;justify-content:center}
+body[data-view="edit"] .code{width:100%;max-width:620px}
+body[data-view="preview"] .editor,
+body[data-view="preview"] .notes{display:none}
+body[data-view="preview"] .sheet-body{grid-template-columns:minmax(0,1fr)}
+body[data-view="preview"] .preview{border-left:0;padding:56px 64px 56px;display:flex;justify-content:center}
+body[data-view="preview"] .doc{max-width:520px;width:100%}
+body[data-view="preview"] .doc h1{font-size:36px}
+
+/* 目录浮签 */
+.toc{
+  position:absolute;top:42px;right:26px;width:326px;z-index:8;
+  background:var(--paper-hi);border:1px solid var(--hair);
+  padding:18px 20px 12px;display:none;
+}
+.toc::after{
+  content:'';position:absolute;inset:0;transform:translate(3px,3px);
+  border:1px solid var(--hair);background:var(--paper);z-index:-1;
+}
+.toc.open{display:block}
+.toc-head{
+  display:flex;align-items:baseline;justify-content:space-between;
+  padding-bottom:12px;border-bottom:1px solid var(--hair-2);margin-bottom:8px;
+  font-family:var(--serif);font-size:10px;letter-spacing:.22em;color:var(--ink-4);
+}
+.toc-head .n{font-variant-numeric:tabular-nums;letter-spacing:.1em;color:var(--ink-5)}
+.toc-row{
+  display:grid;grid-template-columns:22px 1fr auto;align-items:baseline;gap:8px;
+  width:100%;padding:7px 4px 7px 2px;text-align:left;border-radius:1px;
+}
+.toc-row:hover{background:var(--hover)}
+.toc-row .no{
+  font-family:var(--serif);font-size:9.5px;letter-spacing:.06em;color:var(--ink-5);
+  font-variant-numeric:tabular-nums;
+}
+.toc-row .tx{
+  font-family:var(--kai);font-size:12.5px;letter-spacing:.04em;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.toc-row .ty{
+  font-family:var(--serif);font-size:8.5px;letter-spacing:.14em;color:var(--ink-5);
+  white-space:nowrap;
+}
+.toc-row.on .no{color:var(--red)}
+.toc-row.on .tx{color:var(--ink)}
+
+/* 状态行 */
+.statusbar{
+  flex:0 0 30px;height:30px;display:flex;align-items:center;
+  padding:0 22px;background:var(--desk);border-top:1px solid var(--hair);
+  font-family:var(--serif);font-size:9.5px;letter-spacing:.14em;color:var(--ink-5);
+  font-variant-numeric:tabular-nums;user-select:none;
+}
+.sb-left,.sb-right{display:flex;align-items:center;gap:12px}
+.sb-right{margin-left:auto}
+.sb-sep{width:1px;height:9px;background:var(--hair)}
+.sb-name{color:var(--ink-3);letter-spacing:.1em}
+.sb-file{color:var(--ink-3)}
+.sb-dot{width:4px;height:4px;border-radius:50%;background:var(--red);display:inline-block;margin-right:-4px}
+
+/* 演示胶囊 */
+.demo-theme{
+  position:fixed;right:20px;bottom:44px;z-index:30;
+  display:flex;align-items:center;gap:1px;
+  border:1px solid var(--hair);border-radius:11px;
+  background:var(--paper);padding:2px;
+  opacity:.72;transition:opacity .2s;
+}
+.demo-theme:hover{opacity:1}
+.demo-theme button{
+  width:26px;height:18px;border-radius:9px;
+  font-family:var(--kai);font-size:10px;letter-spacing:0;color:var(--ink-5);
+  display:grid;place-items:center;
+}
+.demo-theme button:hover{color:var(--ink)}
+.demo-theme button.on{
+  color:var(--ink);box-shadow:inset 0 0 0 1px var(--hair);
+}
+</style>
+</head>
+<body data-view="split" data-notes="on">
+
+<div class="window">
+
+  <!-- 窗框 -->
+  <div class="titlebar">
+    <div class="lights" aria-hidden="true"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+    <div class="win-title">在噪音里写作 — MiaoYan</div>
+  </div>
+
+  <div class="main">
+
+    <!-- 目录页 -->
+    <aside class="sidebar">
+      <div class="sidebar-inner">
+        <div class="side-head">
+          <h2>目录</h2>
+          <span>卷 三</span>
+        </div>
+
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7.2"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+          <input type="text" placeholder="搜索笔记…" aria-label="搜索笔记">
+        </div>
+
+        <nav class="index" aria-label="文件库目录">
+          <div class="chapter">
+            <span class="no">01</span>
+            <span class="name">收件箱</span>
+            <span class="count">12</span>
+          </div>
+          <div class="chapter">
+            <span class="no">02</span>
+            <span class="name">日记</span>
+            <span class="count">28</span>
+          </div>
+
+          <div class="chapter clickable open" id="chapter-writing">
+            <span class="no">03</span>
+            <span class="name">写作
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+            <span class="count">9</span>
+          </div>
+
+          <div class="files" id="writing-files">
+            <div class="file active" tabindex="0">
+              <span class="name">在噪音里写作</span>
+              <span class="leader"></span>
+              <span class="date">11-29</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">声音的形状</span>
+              <span class="leader"></span>
+              <span class="date">11-26</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">删掉三百字</span>
+              <span class="leader"></span>
+              <span class="date">11-18</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">写作与留白</span>
+              <span class="leader"></span>
+              <span class="date">11-09</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">「慢」的写法</span>
+              <span class="leader"></span>
+              <span class="date">11-04</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">三行晨记</span>
+              <span class="leader"></span>
+              <span class="date">10-31</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">窗边的句子</span>
+              <span class="leader"></span>
+              <span class="date">10-24</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">一次删稿</span>
+              <span class="leader"></span>
+              <span class="date">10-16</span>
+            </div>
+            <div class="file" tabindex="0">
+              <span class="name">关于噪音</span>
+              <span class="leader"></span>
+              <span class="date">10-08</span>
+            </div>
+          </div>
+
+          <div class="chapter">
+            <span class="no">04</span>
+            <span class="name">项目</span>
+            <span class="count">16</span>
+          </div>
+          <div class="chapter">
+            <span class="no">05</span>
+            <span class="name">阅读</span>
+            <span class="count">34</span>
+          </div>
+          <div class="chapter">
+            <span class="no">06</span>
+            <span class="name">归档</span>
+            <span class="count">61</span>
+          </div>
+        </nav>
+
+        <div class="side-colophon">
+          <b>六章 · 一六〇篇</b><br>
+          本地 Markdown · 仓耳今楷
+        </div>
+
+        <button class="side-new" title="新建笔记">
+          <span class="l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            新建笔记
+          </span>
+          <span class="k">⌘ N</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 工作区 -->
+    <section class="workspace">
+
+      <!-- 书眉：发丝线上的工具栏 -->
+      <div class="runninghead">
+        <div class="rh-left">
+          <span class="rh-mark">妙言</span>
+          <span class="rh-rule"></span>
+          <span class="rh-title">在噪音里写作</span>
+          <span class="rh-date">11-29</span>
+        </div>
+
+        <div class="rh-tools">
+          <button class="tbtn on" data-act="sidebar" aria-pressed="true" title="切换侧栏 · ⌘1">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M6.835 4c-.451.004-.82.012-1.137.038-.386.032-.659.085-.876.162l-.2.086c-.44.224-.807.564-1.063.982l-.103.184c-.126.247-.206.562-.248 1.076-.043.523-.043 1.19-.043 2.135v2.664c0 .944 0 1.612.043 2.135.042.515.122.829.248 1.076l.103.184c.256.418.624.758 1.063.982l.2.086c.217.077.49.13.876.162.316.026.685.034 1.136.038zm11.33 7.327c0 .922 0 1.654-.048 2.243-.043.522-.125.977-.305 1.395l-.082.177a4 4 0 0 1-1.473 1.593l-.276.155c-.465.237-.974.338-1.57.387-.59.048-1.322.048-2.244.048H7.833c-.922 0-1.654 0-2.243-.048-.522-.042-.977-.126-1.395-.305l-.176-.082a4 4 0 0 1-1.594-1.473l-.154-.275c-.238-.466-.34-.975-.388-1.572-.048-.589-.048-1.32-.048-2.243V8.663c0-.922 0-1.654.048-2.243.049-.597.15-1.106.388-1.571l.154-.276a4 4 0 0 1 1.594-1.472l.176-.083c.418-.18.873-.263 1.395-.305.589-.048 1.32-.048 2.243-.048h4.334c.922 0 1.654 0 2.243.048.597.049 1.106.15 1.571.388l.276.154a4 4 0 0 1 1.473 1.594l.082.176c.18.418.262.873.305 1.395.048.589.048 1.32.048 2.243zm-10 4.668h4.002c.944 0 1.612 0 2.135-.043.514-.042.829-.122 1.076-.248l.184-.103c.418-.256.758-.624.982-1.063l.086-.2c.077-.217.13-.49.162-.876.043-.523.043-1.19.043-2.135V8.663c0-.944 0-1.612-.043-2.135-.032-.386-.085-.659-.162-.876l-.086-.2a2.67 2.67 0 0 0-.982-1.063l-.184-.103c-.247-.126-.562-.206-1.076-.248-.523-.043-1.19-.043-2.135-.043H8.164L8.165 4z"/></svg>
+          </button>
+          <span class="rh-sep"></span>
+          <button class="tbtn" data-act="format" title="排版 · ⌘⇧L">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M15.668 3.516A2.33 2.33 0 0 1 18 5.848v8.333a2.333 2.333 0 0 1-2.332 2.332h-.833a.666.666 0 0 1 0-1.33h.833c.553 0 1.002-.45 1.002-1.002V5.848c0-.554-.449-1.002-1.002-1.002h-.833a.665.665 0 0 1 0-1.33zM5.299 3.516a.665.665 0 0 1 0 1.302l-.134.014h-.833c-.553 0-1.002.449-1.002 1.002v8.333c0 .553.449 1.002 1.002 1.002h.833l.134.014a.665.665 0 0 1 0 1.302l-.134.014h-.833A2.333 2.333 0 0 1 2 14.167V5.834a2.33 2.33 0 0 1 2.332-2.332h.833zM7.083 9.752c.367 0 .665.298.665.665V12a.665.665 0 0 1-1.33 0v-1.583c0-.367.298-.665.665-.665M10 7.335c.367 0 .665.298.665.665v4a.665.665 0 0 1-1.33 0V8c0-.367.298-.665.665-.665M12.916 8.918c.367 0 .665.298.665.665V12a.665.665 0 0 1-1.33 0V9.583c0-.367.298-.665.665-.665"/></svg>
+          </button>
+          <button class="tbtn on" data-act="split" title="分栏视图">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M8.502 17.5v-1.002H6.5c-.69 0-1.246 0-1.696-.036-.401-.033-.762-.098-1.098-.242l-.143-.067a3.17 3.17 0 0 1-1.261-1.165l-.122-.217c-.192-.377-.271-.784-.309-1.242-.037-.45-.036-1.007-.036-1.696V8.167c0-.689 0-1.246.036-1.696.038-.458.117-.865.309-1.242l.122-.217c.304-.496.74-.9 1.261-1.165l.143-.067c.336-.144.697-.21 1.098-.242.45-.037 1.007-.036 1.696-.036h2.002V2.5a.665.665 0 0 1 1.33 0v15a.665.665 0 0 1-1.33 0m8.333-5.667V8.167c0-.71 0-1.204-.032-1.588a2.4 2.4 0 0 0-.112-.615l-.056-.13a1.84 1.84 0 0 0-.676-.731l-.126-.072c-.158-.08-.37-.137-.745-.168-.384-.031-.877-.031-1.588-.031h-1a.665.665 0 0 1 0-1.33h1c.69 0 1.246 0 1.696.036.458.038.864.117 1.24.309l.22.122c.495.304.899.74 1.164 1.26l.067.143c.144.337.21.698.242 1.099.037.45.036 1.007.036 1.696v3.666c0 .689 0 1.246-.036 1.696-.033.401-.098.762-.242 1.099l-.067.143c-.265.52-.67.956-1.165 1.26l-.219.122c-.376.192-.782.271-1.24.309-.45.037-1.007.036-1.696.036h-1a.665.665 0 1 1 0-1.33h1c.711 0 1.204 0 1.588-.031.376-.031.587-.088.745-.168l.126-.071c.288-.177.522-.43.676-.732l.056-.13a2.4 2.4 0 0 0 .112-.615c.031-.384.032-.877.032-1.588m-13.67 0c0 .71.001 1.204.032 1.588.03.376.088.587.168.745l.07.127c.177.287.43.522.732.676l.13.055c.144.052.333.09.615.113.384.031.877.031 1.588.031h2.002V4.832H6.5c-.711 0-1.204 0-1.588.031a2.4 2.4 0 0 0-.615.113l-.13.055a1.84 1.84 0 0 0-.731.676l-.07.127c-.081.158-.138.37-.169.745-.031.384-.032.877-.032 1.588z"/></svg>
+          </button>
+          <button class="tbtn" data-act="preview" title="仅预览 · ⌘3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2.335c2.612 0 4.664 1.282 6.147 2.733 1.48 1.45 2.443 3.113 2.898 4.003l.098.225c.168.455.168.953 0 1.408l-.098.225c-.455.89-1.418 2.553-2.898 4.003-1.483 1.451-3.535 2.733-6.147 2.733s-4.665-1.282-6.147-2.733c-1.296-1.268-2.194-2.7-2.704-3.635l-.194-.368c-.3-.586-.3-1.272 0-1.858l.194-.368c.51-.935 1.408-2.367 2.704-3.635C5.335 3.617 7.388 2.335 10 2.335m0 1.33c-2.146 0-3.882 1.047-5.217 2.354C3.613 7.163 2.79 8.473 2.32 9.336l-.18.34a.7.7 0 0 0 0 .647l.18.341c.47.863 1.295 2.173 2.464 3.317 1.335 1.307 3.071 2.354 5.217 2.354s3.882-1.047 5.217-2.354c1.336-1.308 2.221-2.831 2.643-3.658l.035-.078c.059-.16.059-.33 0-.49l-.035-.078c-.422-.827-1.307-2.35-2.643-3.658S12.146 3.665 10 3.665M12.252 10a2.252 2.252 0 1 0-4.504 0 2.252 2.252 0 0 0 4.504 0m1.33 0a3.582 3.582 0 1 1-7.164 0 3.582 3.582 0 0 1 7.163 0"/></svg>
+          </button>
+          <span class="rh-sep"></span>
+          <button class="tbtn" data-act="toc" aria-pressed="false" title="目录 · TOC">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+          <button class="tbtn" data-act="present" title="演示 · ⌘4">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M13.998 9.088v1.823l3.254 2.366V6.722zm4.584 4.268c0 .988-1.052 1.586-1.886 1.145l-.163-.102-2.545-1.85q-.006.306-.026.564c-.033.4-.098.762-.242 1.098l-.067.143c-.265.52-.669.957-1.165 1.26l-.217.123c-.377.192-.784.27-1.242.308-.45.037-1.007.036-1.696.036H6.5c-.69 0-1.246.001-1.696-.036-.401-.033-.762-.098-1.098-.242l-.143-.066a3.17 3.17 0 0 1-1.261-1.165l-.122-.218c-.192-.377-.271-.783-.309-1.241-.037-.45-.036-1.008-.036-1.697V8.583c0-.689 0-1.246.036-1.696.038-.458.117-.864.309-1.24l.122-.219c.304-.496.74-.9 1.261-1.165l.143-.066c.336-.145.697-.21 1.098-.243.45-.036 1.007-.036 1.696-.036h2.833c.689 0 1.246 0 1.696.036.458.038.865.117 1.242.309l.217.122c.496.304.9.74 1.165 1.262l.067.142c.144.337.21.697.242 1.098q.02.258.026.564l2.545-1.85.163-.103c.834-.44 1.886.158 1.886 1.146zm-15.417-1.94c0 .711.001 1.205.032 1.588.03.376.088.587.168.745l.07.127c.177.288.43.522.732.676l.13.056c.144.051.333.089.615.112.384.031.877.031 1.588.031h2.833c.71 0 1.204 0 1.588-.03.375-.032.587-.088.745-.169l.127-.071c.287-.176.522-.43.676-.732l.055-.13c.052-.143.09-.333.113-.615.031-.383.031-.877.031-1.588V8.583c0-.71 0-1.204-.031-1.588a2.4 2.4 0 0 0-.113-.615l-.055-.13a1.84 1.84 0 0 0-.676-.731l-.127-.07c-.158-.08-.37-.138-.745-.168-.384-.032-.877-.033-1.588-.033H6.5c-.711 0-1.204.001-1.588.033-.282.023-.471.06-.615.11l-.13.058a1.84 1.84 0 0 0-.731.675l-.07.126c-.081.158-.138.37-.169.745-.031.384-.032.877-.032 1.588z"/></svg>
+          </button>
+          <button class="tbtn" data-act="export" title="导出 · ⌘⇧E">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <span class="rh-sep"></span>
+          <button class="tbtn" data-act="settings" title="设置 · ⌘,">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 目录浮签 -->
+      <div class="toc" id="toc" role="dialog" aria-label="目录">
+        <div class="toc-head"><span>目 录</span><span class="n">六 节</span></div>
+        <button class="toc-row" data-target="b1"><span class="no">01</span><span class="tx">在噪音里写作</span><span class="ty">标题</span></button>
+        <button class="toc-row" data-target="b2"><span class="no">02</span><span class="tx">写作不是把想法倒出来，而是把它想清楚。</span><span class="ty">引文</span></button>
+        <button class="toc-row" data-target="b3"><span class="no">03</span><span class="tx">每天早晨，我先写下三行不想写的东西。</span><span class="ty">段落</span></button>
+        <button class="toc-row" data-target="b4"><span class="no">04</span><span class="tx">接下来只做一件事：把窗口变成只有文字的地方。</span><span class="ty">段落</span></button>
+        <button class="toc-row" data-target="b5"><span class="no">05</span><span class="tx">今天要写完的三件事</span><span class="ty">清单</span></button>
+        <button class="toc-row" data-target="b6"><span class="no">06</span><span class="tx">留白不是没有内容，是让内容呼吸。</span><span class="ty">结语</span></button>
+      </div>
+
+      <!-- 纸面 -->
+      <div class="sheetwrap">
+        <div class="sheet">
+
+          <div class="tabs" role="tablist" aria-label="打开的笔记">
+            <button class="tab on dirty" role="tab" aria-selected="true"><span class="dot"></span>在噪音里写作</button>
+            <button class="tab" role="tab" aria-selected="false"><span class="dot"></span>周记 · 11 月</button>
+            <button class="tab" role="tab" aria-selected="false"><span class="dot"></span>《白》摘录</button>
+          </div>
+
+          <div class="sheet-body">
+
+            <!-- 手稿 -->
+            <div class="editor" aria-label="Markdown 源码">
+              <div class="code">
+                <div class="ln"><span class="no">01</span><span class="tx"><span class="m">#</span> <span class="h">在噪音里写作</span></span></div>
+                <div class="ln"><span class="no">02</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">03</span><span class="tx"><span class="m">&gt;</span> <span class="q">写作不是把想法倒出来，而是把它想清楚。</span></span></div>
+                <div class="ln"><span class="no">04</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">05</span><span class="tx">每天早晨，我先写下三行不想写的东西。它们通常很糟，但手已经热了。</span></div>
+                <div class="ln"><span class="no">06</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">07</span><span class="tx">接下来只做一件事：把窗口变成只有文字的地方。关掉通知，收起侧栏，让 <span class="codemark">`⌘\`</span> 在编辑与预览之间切换。</span></div>
+                <div class="ln"><span class="no">08</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">09</span><span class="tx">今天要写完的三件事：</span></div>
+                <div class="ln"><span class="no">10</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">11</span><span class="tx"><span class="m">1.</span> 把「慢」写成一种方法，而不是姿态</span></div>
+                <div class="ln"><span class="no">12</span><span class="tx"><span class="m">2.</span> 删掉昨天多写的三百字</span></div>
+                <div class="ln cur"><span class="no">13</span><span class="tx"><span class="m">3.</span> 给批注里的两个问题找到答案<span class="caret"></span></span></div>
+                <div class="ln"><span class="no">14</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">15</span><span class="tx"><span class="m">-</span> <span class="k">[x]</span> 关掉通知</span></div>
+                <div class="ln"><span class="no">16</span><span class="tx"><span class="m">-</span> <span class="m">[ ]</span> 重写第二段</span></div>
+                <div class="ln"><span class="no">17</span><span class="tx">&nbsp;</span></div>
+                <div class="ln"><span class="no">18</span><span class="tx">——留白不是没有内容，是让内容呼吸。</span></div>
+              </div>
+            </div>
+
+            <!-- 正文 -->
+            <div class="preview" id="preview">
+              <article class="doc" id="doc">
+                <div class="doc-eyebrow" id="b1">
+                  <span>11-29</span><span>·</span><span>写作</span><span>·</span><span>Markdown</span>
+                </div>
+
+                <div class="doc-head">
+                  <h1>在噪音里写作</h1>
+                  <span class="seal" aria-label="妙">妙</span>
+                </div>
+
+                <blockquote class="quote" id="b2">
+                  写作不是把想法倒出来，而是把它想清楚。<span class="ref" data-target="b2">〔二〕</span>
+                </blockquote>
+
+                <p class="body" id="b3">每天早晨，我先写下三行不想写的东西。它们通常很糟，但手已经热了。</p>
+
+                <p class="body" id="b4">接下来只做一件事：把窗口变成只有文字的地方。关掉通知，收起侧栏，让 <code>⌘\</code> 在编辑与预览之间切换。<span class="ref" data-target="b4">〔一〕</span></p>
+
+                <p class="lead">今天要写完的三件事：</p>
+
+                <ol id="b5">
+                  <li>把「慢」写成一种方法，而不是姿态</li>
+                  <li>删掉昨天多写的三百字</li>
+                  <li>给批注里的两个问题找到答案</li>
+                </ol>
+
+                <ul class="check">
+                  <li class="done">
+                    <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9.5 18 20 6"/></svg></span>
+                    <span class="txt">关掉通知</span>
+                  </li>
+                  <li>
+                    <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9.5 18 20 6"/></svg></span>
+                    <span class="txt">重写第二段</span>
+                  </li>
+                </ul>
+
+                <p class="coda" id="b6">——留白不是没有内容，是让内容呼吸。</p>
+              </article>
+            </div>
+
+            <!-- 页边注 -->
+            <aside class="notes" aria-label="页边注">
+              <span class="notes-rule"></span>
+              <div class="notes-head">
+                <span class="lab">页边注 <span class="num">二</span></span>
+                <button class="notes-toggle" id="notes-toggle" title="收起页边注" aria-label="收起页边注">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+              <div class="notes-vert">页边注 · 二</div>
+
+              <div class="note" data-target="b2" title="跳到引文">
+                <div class="note-no">注 二</div>
+                <p>引用和正文的间距有点挤，读起来像一口气。</p>
+              </div>
+              <div class="note" data-target="b4" title="跳到第二段">
+                <div class="note-no">注 一</div>
+                <p>第三段可以更具体：关掉通知之后，实际发生了什么？</p>
+              </div>
+            </aside>
+
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 状态行 -->
+  <footer class="statusbar">
+    <div class="sb-left">
+      <span class="sb-name">妙言</span>
+      <span class="sb-sep"></span>
+      <span class="sb-file">写作 / 在噪音里写作.md</span>
+    </div>
+    <div class="sb-right">
+      <span>行 13</span>
+      <span class="sb-sep"></span>
+      <span id="wc">— 字</span>
+      <span class="sb-sep"></span>
+      <span class="sb-dot"></span><span>未保存</span>
+      <span class="sb-sep"></span>
+      <span>仓耳今楷 15 / 2.0</span>
+    </div>
+  </footer>
+
+</div>
+
+<!-- 演示控件（不属于产品 UI） -->
+<div class="demo-theme" role="group" aria-label="演示：主题">
+  <button data-theme="light" class="on" title="浅色">日</button>
+  <button data-theme="dark" title="深色">夜</button>
+</div>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var body = document.body;
+  var $ = function(s, r){ return (r || document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  /* ── 主题 ── */
+  function setTheme(t){
+    root.setAttribute('data-theme', t);
+    $$('.demo-theme button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-theme') === t);
+    });
+  }
+  var deep = /[?&]theme=dark(&|$)/.test(location.search);
+  setTheme(deep ? 'dark' : 'light');
+  $$('.demo-theme button').forEach(function(b){
+    b.addEventListener('click', function(){ setTheme(b.getAttribute('data-theme')); });
+  });
+
+  /* ── 高亮一下被引用的段落 ── */
+  function flash(el){
+    if(!el) return;
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(function(){ el.classList.remove('flash'); }, 1200);
+  }
+
+  /* ── 侧栏折叠 ── */
+  var sidebarBtn = $('[data-act="sidebar"]');
+  sidebarBtn.addEventListener('click', function(){
+    body.classList.toggle('sidebar-closed');
+    var closed = body.classList.contains('sidebar-closed');
+    sidebarBtn.classList.toggle('on', !closed);
+    sidebarBtn.setAttribute('aria-pressed', String(!closed));
+  });
+
+  /* ── 章节开合 ── */
+  var chapter = $('#chapter-writing');
+  var files = $('#writing-files');
+  chapter.addEventListener('click', function(){
+    var open = !chapter.classList.contains('open');
+    chapter.classList.toggle('open', open);
+    files.style.display = open ? '' : 'none';
+  });
+
+  /* ── 标签切换 ── */
+  $$('.tab').forEach(function(tab){
+    tab.addEventListener('click', function(){
+      $$('.tab').forEach(function(t){
+        t.classList.remove('on');
+        t.setAttribute('aria-selected', 'false');
+      });
+      tab.classList.add('on');
+      tab.setAttribute('aria-selected', 'true');
+    });
+  });
+
+  /* ── 视图模式 ── */
+  var splitBtn = $('[data-act="split"]');
+  var previewBtn = $('[data-act="preview"]');
+  function setView(v){
+    body.setAttribute('data-view', v);
+    splitBtn.classList.toggle('on', v === 'split');
+    previewBtn.classList.toggle('on', v === 'preview');
+  }
+  splitBtn.addEventListener('click', function(){
+    setView(body.getAttribute('data-view') === 'split' ? 'edit' : 'split');
+  });
+  previewBtn.addEventListener('click', function(){ setView('preview'); });
+
+  /* ── 目录 ── */
+  var toc = $('#toc');
+  var tocBtn = $('[data-act="toc"]');
+  function closeToc(){
+    toc.classList.remove('open');
+    tocBtn.classList.remove('on');
+    tocBtn.setAttribute('aria-pressed', 'false');
+  }
+  tocBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    var open = !toc.classList.contains('open');
+    toc.classList.toggle('open', open);
+    tocBtn.classList.toggle('on', open);
+    tocBtn.setAttribute('aria-pressed', String(open));
+  });
+  toc.addEventListener('click', function(e){ e.stopPropagation(); });
+  document.addEventListener('click', closeToc);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeToc(); });
+
+  $$('.toc-row').forEach(function(row){
+    row.addEventListener('click', function(){
+      $$('.toc-row').forEach(function(r){ r.classList.remove('on'); });
+      row.classList.add('on');
+      flash(document.getElementById(row.getAttribute('data-target')));
+    });
+  });
+
+  /* ── 页边注开合与定位 ── */
+  var notesToggle = $('#notes-toggle');
+  notesToggle.addEventListener('click', function(){
+    var off = body.getAttribute('data-notes') !== 'off';
+    body.setAttribute('data-notes', off ? 'off' : 'on');
+    notesToggle.setAttribute('title', off ? '展开页边注' : '收起页边注');
+    notesToggle.setAttribute('aria-label', off ? '展开页边注' : '收起页边注');
+  });
+  $$('.note, .ref').forEach(function(n){
+    n.addEventListener('click', function(){
+      flash(document.getElementById(n.getAttribute('data-target')));
+    });
+  });
+
+  /* ── 字数（真实统计，不含标点） ── */
+  var text = $('#doc').innerText || '';
+  var cjk = (text.match(/[\u3400-\u9FFF]/g) || []).length;
+  var latin = (text.match(/[A-Za-z0-9]+/g) || []).length;
+  $('#wc').textContent = (cjk + latin).toLocaleString('en-US') + ' 字';
+})();
+</script>
+</body>
+</html>

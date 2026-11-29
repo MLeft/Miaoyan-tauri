@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import { useNotesStore } from '../../stores/notes-store';
 import { useEditorStore } from '../../stores/editor-store';
@@ -11,6 +11,7 @@ import { AnnotationPanel } from './AnnotationPanel';
 import { perfReport } from '../../services/perf';
 import { currentPreviewDocument, samePreviewScope, validPreviewMessage, safeExternalUrl, togglePreviewTask } from '../../services/render-safety';
 import type { PreviewScope, PreviewSnapshot } from '../../services/render-safety';
+import { getAppliedTheme, onThemeApplied, previewThemeMaps, resolveTheme } from '../../theme';
 
 function resolveImagePaths(html: string, notePath: string): string {
   const root = DOMPurify.sanitize(html, {
@@ -21,10 +22,22 @@ function resolveImagePaths(html: string, notePath: string): string {
   });
   const lastSlash = Math.max(notePath.lastIndexOf('/'), notePath.lastIndexOf('\\'));
   const dir = notePath.slice(0, lastSlash);
+  const media = /\.(mp4|webm|mov|m4v|ogv|mp3|wav|m4a|ogg|flac)(?:[?#].*)?$/i;
   root.querySelectorAll('img').forEach(img => {
     for (const attr of ['src', 'data-src']) {
       const src = img.getAttribute(attr);
-      if (src && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(src)) {
+      if (!src) continue;
+      if (media.test(src)) {
+        const resolved = /^(?:[a-z][a-z\d+.-]*:|\/)/i.test(src) ? src : convertFileSrc(`${dir}/${src}`.replace(/\\/g, '/'));
+        const isAudio = /\.(mp3|wav|m4a|ogg|flac)(?:[?#].*)?$/i.test(src);
+        const element = root.ownerDocument.createElement(isAudio ? 'audio' : 'video');
+        element.setAttribute('src', resolved);
+        element.setAttribute('controls', '');
+        element.className = 'markdown-media';
+        img.replaceWith(element);
+        return;
+      }
+      if (!/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(src)) {
         img.setAttribute(attr, convertFileSrc(`${dir}/${src}`.replace(/\\/g, '/')));
       }
     }
@@ -69,6 +82,22 @@ export function Preview() {
   const [annotationRetry, setAnnotationRetry] = useState(0);
   const annotationEpoch = useRef(0);
   const annotationState = useRef({ path: '', identity: -1, documentId: '', version: '', password: undefined as string | undefined, ready: false, busy: false, epoch: 0 });
+  const [themeRevision, setThemeRevision] = useState(0);
+  useEffect(() => onThemeApplied(() => setThemeRevision(value => value + 1)), []);
+  const previewTheme = useMemo(() => {
+    const applied = getAppliedTheme();
+    const theme = applied?.theme ?? resolveTheme(config);
+    const maps = previewThemeMaps(theme);
+    return {
+      light: maps.light,
+      dark: maps.dark,
+      fontFamily: config.preview_font_family,
+      fontSize: config.preview_font_size,
+      isDark,
+    };
+  }, [config.theme_id, config.custom_themes, config.preview_font_family, config.preview_font_size, isDark, themeRevision]);
+  const previewThemeRef = useRef(previewTheme);
+  previewThemeRef.current = previewTheme;
 
   const isCurrent = useCallback((scope: PreviewScope) => {
     const store = useNotesStore.getState();
@@ -112,10 +141,43 @@ export function Preview() {
       sent.current = next;
       sentAt.current = performance.now();
       post({ type: 'setContent', html, raw: next.raw, isDark,
-        previewWidth: viewMode === 'preview' ? 'full' : config.preview_width }, next);
+        previewWidth: viewMode === 'preview' ? 'full' : config.preview_width, theme: previewThemeRef.current }, next);
       post({ type: 'setAnnotationMode', enabled: annotationMode }, next);
     } catch { setRenderError('安全预览不可用，请重试。'); }
   }, [snapshot, iframeReady, isDark, config.preview_width, viewMode, isCurrent, post]);
+
+  useEffect(() => {
+    if (!iframeReady || !sent.current) return;
+    post({ type: 'setTheme', theme: previewTheme }, sent.current);
+  }, [iframeReady, previewTheme, post]);
+  useEffect(() => {
+    const forward = (action: 'open' | 'close' | 'next' | 'prev') => () => post({ type: 'preview-find', action }, sent.current);
+    const open = forward('open');
+    const close = forward('close');
+    const next = forward('next');
+    const prev = forward('prev');
+    window.addEventListener('preview-find-open', open);
+    window.addEventListener('preview-find-close', close);
+    window.addEventListener('preview-find-next', next);
+    window.addEventListener('preview-find-prev', prev);
+    const print = () => {
+      if (!sent.current) {
+        window.dispatchEvent(new CustomEvent('show-toast', { detail: { type: 'warning', message: '请先打开预览再导出 PDF / Open the preview before exporting PDF' } }));
+        return;
+      }
+      post({ type: 'preview-print' }, sent.current);
+    };
+    window.addEventListener('preview-print-request', print);
+    return () => {
+      window.removeEventListener('preview-find-open', open);
+      window.removeEventListener('preview-find-close', close);
+      window.removeEventListener('preview-find-next', next);
+      window.removeEventListener('preview-find-prev', prev);
+      window.removeEventListener('preview-print-request', print);
+    };
+  }, [post]);
+
+
 
   useEffect(() => {
     if (!iframeReady) return;
@@ -341,7 +403,7 @@ export function Preview() {
           {isHtmlFile && <button onClick={handleOpenInBrowser} className="absolute top-2 right-4 z-40 rounded-md cursor-pointer flex items-center justify-center" style={{ width: 28, height: 28, background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }} title="用系统浏览器打开">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
           </button>}
-          <iframe ref={iframeRef} src={`/preview.html#channel=${encodeURIComponent(channel)}&parentOrigin=${encodeURIComponent(window.location.origin)}`} sandbox="allow-scripts" referrerPolicy="no-referrer" className="w-full h-full border-none" title="preview" onLoad={handleIframeLoad} />
+          <iframe ref={iframeRef} src={`/preview-app.html?v=2#channel=${encodeURIComponent(channel)}&parentOrigin=${encodeURIComponent(window.location.origin)}`} sandbox="allow-scripts allow-modals" referrerPolicy="no-referrer" className="w-full h-full border-none" title="preview" onLoad={handleIframeLoad} />
         </div>
       </div>
       {showPanel && <AnnotationPanel key={`${path}:${identity}:${annotationRetry}`} annotations={annotations} pendingSelection={pendingSelection}

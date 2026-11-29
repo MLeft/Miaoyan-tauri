@@ -34,11 +34,13 @@ function Tab({ tab, isActive, onSwitch, onClose, onContextMenu }: {
 
   return (
     <div
-      className="group flex items-center gap-1.5 px-3 h-[35px] cursor-pointer select-none flex-shrink-0"
+      className="group flex items-center gap-1.5 px-3 h-[32px] cursor-pointer select-none flex-shrink-0"
       style={{
         backgroundColor: isActive ? 'var(--bg-primary)' : 'transparent',
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-        borderRight: '1px solid var(--border)',
+        fontWeight: isActive ? 500 : 400,
+        borderRight: '1px solid var(--hairline)',
+        boxShadow: isActive ? '0 1px 0 var(--bg-primary)' : 'none',
         maxWidth: '200px',
       }}
       title={tab.saveError ? `保存失败，草稿已保留 / Save failed; draft retained: ${tab.saveError}` : tab.path}
@@ -127,13 +129,14 @@ function TabContextMenu({ menu, onClose, onAction }: {
   return (
     <div
       ref={ref}
-      className="fixed z-[9999] py-1 rounded-lg px-1 min-w-[160px]"
+      className="app-floating fixed z-[9999] py-1 rounded-lg px-1 min-w-[160px]"
       style={{
         left: pos.x,
         top: pos.y,
         backgroundColor: 'var(--bg-secondary)',
-        border: '1px solid var(--border)',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+        border: '1px solid var(--hairline)',
+        borderRadius: 'var(--radius-float)',
+        boxShadow: 'var(--shadow-md)',
       }}
     >
       {items.map((item) =>
@@ -213,11 +216,11 @@ export function TabBar() {
     <>
       <div
         ref={scrollRef}
-        className="flex overflow-x-auto flex-shrink-0 pl-2"
+        className="app-tabstrip flex overflow-x-auto flex-shrink-0 pl-2"
         style={{
-          height: '35px',
-          backgroundColor: 'var(--bg-secondary)',
-          borderBottom: '1px solid var(--border)',
+          height: '32px',
+          backgroundColor: 'var(--bg-primary)',
+          borderBottom: '1px solid var(--hairline)',
         }}
       >
         {openTabs.map((tab) => (

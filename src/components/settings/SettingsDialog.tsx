@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef, useId, useContext, createContext } from 'react';
-import { useDialogFocus } from '../shared/useDialogFocus';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/plugin-dialog';
+import { confirm, open } from '@tauri-apps/plugin-dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { setAlwaysOnTop, detectCloudSync, getMdAssociationStatus, setMdAssociation, type CloudSyncInfo } from '../../services/tauri-bridge';
+import { setAlwaysOnTop, detectCloudSync, getMdAssociationStatus, setMdAssociation, scanUnusedAttachments, trashUnusedAttachments, type CloudSyncInfo } from '../../services/tauri-bridge';
+import { ThemeSettings } from './ThemeSettings';
+import { AgentSettings } from './AgentSettings';
+import { MacButton } from './MacButton';
 
-type Tab = 'interface' | 'experience' | 'editor' | 'typography' | 'about';
+type Tab = 'interface' | 'theme' | 'experience' | 'editor' | 'typography' | 'agent' | 'about';
 const RowLabelContext = createContext('');
 
 // 原版 PrefsFormMetrics
@@ -31,14 +33,47 @@ export function SettingsDialog({ onClose }: Props) {
   const isWindows = navigator.userAgent.includes('Windows');
   const [mdAssociated, setMdAssociated] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const dialogTitleId = useId();
-  const handleDialogKey = useDialogFocus(dialogRef, onClose);
+  const dragState = useRef<{ dx: number; dy: number; width: number; height: number } | null>(null);
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    const panel = dialogRef.current;
+    if (!panel) return;
+    const rect = panel.getBoundingClientRect();
+    dragState.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top, width: rect.width, height: rect.height };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragState.current;
+    const panel = dialogRef.current;
+    if (!drag || !panel) return;
+    const x = Math.min(Math.max(0, event.clientX - drag.dx), window.innerWidth - drag.width);
+    const y = Math.min(Math.max(0, event.clientY - drag.dy), window.innerHeight - drag.height);
+    panel.style.left = `${x}px`;
+    panel.style.top = `${y}px`;
+    panel.style.right = 'auto';
+  };
+  const endDrag = () => { dragState.current = null; };
 
   useEffect(() => {
     detectCloudSync()
       .then(setCloudInfo)
       .catch(() => {});
   }, []);
+
+  // 浮动设置窗：只在挂载时接管焦点；Esc 在任意焦点位置都能关闭。
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
 
   useEffect(() => {
     if (!isWindows) return;
@@ -47,11 +82,35 @@ export function SettingsDialog({ onClose }: Props) {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'interface', label: t('settings.general') },
+    { id: 'theme', label: t('settings.themeStudio') },
     { id: 'experience', label: t('settings.editor') },
     { id: 'editor', label: t('settings.preview') },
     { id: 'typography', label: t('settings.typography') },
+    { id: 'agent', label: t('settings.agentIntegration') },
     { id: 'about', label: t('settings.about') },
   ];
+
+  const handleCleanupAttachments = async () => {
+    const root = config.storage_path;
+    if (!root) return;
+    try {
+      const found = await scanUnusedAttachments(root);
+      if (!found.length) {
+        window.dispatchEvent(new CustomEvent('show-toast', { detail: { message: t('settings.noUnusedAttachments') } }));
+        return;
+      }
+      const list = found.slice(0, 10).map(item => item.relative).join('\n');
+      const ok = await confirm(
+        t('settings.cleanupConfirm', { count: found.length, list: found.length > 10 ? `${list}\n…` : list }),
+        { title: t('settings.cleanupAttachments'), kind: 'warning' },
+      );
+      if (!ok) return;
+      const removed = await trashUnusedAttachments(root, found.map(item => item.path));
+      window.dispatchEvent(new CustomEvent('show-toast', { detail: { message: t('settings.cleanupDone', { count: removed }) } }));
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('show-toast', { detail: { type: 'warning', message: `${t('settings.cleanupFailed')}: ${String(error)}` } }));
+    }
+  };
 
   const handleSelectFolder = async () => {
     try {
@@ -66,124 +125,107 @@ export function SettingsDialog({ onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center dialog-overlay"
-      style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}
-      onClick={onClose}
+      ref={dialogRef}
+      role="dialog"
+      aria-label={t('settings.title')}
+      tabIndex={-1}
+      className="app-surface dialog-content"
+      style={{
+        position: 'fixed',
+        top: 64,
+        right: 40,
+        width: 680,
+        height: 560,
+        maxWidth: 'calc(100vw - 32px)',
+        maxHeight: 'calc(100vh - 96px)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        borderRadius: 10,
+        backgroundColor: 'var(--bg-primary)',
+        boxShadow: 'var(--shadow-window), 0 0 0 0.5px var(--border)',
+        zIndex: 50,
+      }}
     >
+      {/* ── 52px 设置书眉：水平沙色页签 + 窗口关闭 ── */}
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={dialogTitleId}
-        tabIndex={-1}
-        onKeyDown={handleDialogKey}
-        className="flex rounded-xl overflow-hidden dialog-content"
+        className="settings-titlebar"
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         style={{
-          width: 680,
-          height: 480,
-          backgroundColor: 'var(--bg-primary)',
-          boxShadow: 'var(--shadow-lg), 0 0 0 0.5px var(--border)',
+          height: 52,
+          flex: 'none',
+          display: 'grid',
+          gridTemplateColumns: '46px 1fr 46px',
+          alignItems: 'center',
+          borderBottom: '1px solid var(--hairline)',
+          userSelect: 'none',
         }}
-        onClick={(e) => e.stopPropagation()}
       >
-        {/* ── 左侧边栏 176px ── */}
-        <div
-          style={{
-            width: 176,
-            flexShrink: 0,
-            backgroundColor: 'var(--bg-secondary)',
-            borderRight: '0.5px solid var(--border)',
-            paddingTop: 52, // 留出 titlebar 视觉空间
-            paddingBottom: 12,
-          }}
-        >
+        <div />
+        <div role="tablist" style={{ display: 'flex', justifyContent: 'center', gap: 2, minWidth: 0 }}>
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               style={{
-                display: 'block',
-                textAlign: 'left',
-                padding: activeTab === tab.id ? '6px 16px' : '6px 24px',
-                fontSize: 13,
-                fontWeight: activeTab === tab.id ? 500 : 400,
-                color: activeTab === tab.id ? 'var(--text-inverse)' : 'var(--text-primary)',
-                backgroundColor: activeTab === tab.id ? 'var(--system-blue)' : 'transparent',
-                borderRadius: activeTab === tab.id ? 6 : 0,
-                margin: activeTab === tab.id ? '1px 8px' : '1px 0',
-                width: activeTab === tab.id ? 'calc(100% - 16px)' : '100%',
+                height: 28,
+                padding: '0 12px',
+                borderRadius: 'var(--radius-pill)',
                 border: 'none',
                 cursor: 'pointer',
-                                lineHeight: '22px',
-                boxSizing: 'border-box',
+                fontSize: 13,
+                fontWeight: activeTab === tab.id ? 500 : 400,
+                color: activeTab === tab.id ? 'var(--text-primary)' : 'var(--text-secondary)',
+                backgroundColor: activeTab === tab.id ? 'var(--selection-bg)' : 'transparent',
+                whiteSpace: 'nowrap',
               }}
             >
               {tab.label}
             </button>
           ))}
         </div>
+        <button
+          onClick={onClose}
+          aria-label={t('settings.close')}
+          style={{
+            width: 46, height: 52, display: 'grid', placeItems: 'center',
+            border: 'none', background: 'transparent', cursor: 'pointer',
+            color: 'var(--text-secondary)', fontSize: 18,
+          }}
+          onMouseEnter={(event) => { event.currentTarget.style.backgroundColor = 'var(--danger-color)'; event.currentTarget.style.color = '#fff'; }}
+          onMouseLeave={(event) => { event.currentTarget.style.backgroundColor = 'transparent'; event.currentTarget.style.color = 'var(--text-secondary)'; }}
+        >
+          ×
+        </button>
+      </div>
 
-        {/* ── 右侧内容区 ── */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--bg-primary)', position: 'relative' }}>
-          {/* 关闭按钮 */}
-          <button
-            onClick={onClose}
-            aria-label={t('settings.close')}
-            style={{
-              position: 'absolute',
-              top: 12,
-              right: 14,
-              width: 20,
-              height: 20,
-              border: 'none',
-              background: 'none',
-              cursor: 'pointer',
-              color: 'var(--text-tertiary)',
-              fontSize: 18,
-              lineHeight: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 4,
-              padding: 0,
-            }}
-          >
-            ×
-          </button>
-
-          {/* 标题 */}
-          <div id={dialogTitleId} style={{
-            paddingTop: 14,
-            paddingLeft: 28,
-            paddingBottom: 0,
-            fontSize: 13,
-            fontWeight: 600,
-            color: 'var(--text-primary)',
-            height: 44,
-            display: 'flex',
-            alignItems: 'center',
-            borderBottom: '0.5px solid var(--border)',
-          }}>
-            {tabs.find(t => t.id === activeTab)?.label}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 32px 24px', position: 'relative' }}>
+        {saveStatus === 'saving' && (
+          <div role="status" aria-live="polite" style={{ padding: '6px 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+            {t('settings.saving')}
           </div>
-
-          {saveStatus === 'saving' && (
-            <div role="status" aria-live="polite" style={{ padding: '6px 28px', fontSize: 12, color: 'var(--text-secondary)' }}>
-              {t('settings.saving')}
+        )}
+        {saveError && (
+          <div role="alert" style={{ margin: '10px 0 0', padding: '8px 10px', borderRadius: 'var(--radius-field)', backgroundColor: 'var(--danger-bg)', color: 'var(--danger-color)', fontSize: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <strong>{t('settings.saveFailed')}</strong>
+              <MacButton onClick={() => { void retrySave(); }}>{t('settings.retrySave')}</MacButton>
             </div>
-          )}
-          {saveError && (
-            <div role="alert" style={{ margin: '10px 28px 0', padding: '8px 10px', borderRadius: 6, backgroundColor: 'var(--danger-bg)', color: 'var(--danger-color)', fontSize: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <strong>{t('settings.saveFailed')}</strong>
-                <MacButton onClick={() => { void retrySave(); }}>{t('settings.retrySave')}</MacButton>
-              </div>
-              <div style={{ overflowWrap: 'anywhere', marginTop: 4 }}>{saveError}</div>
-            </div>
-          )}
-          <div style={{ padding: '8px 28px 0', fontSize: 11, color: 'var(--text-secondary)' }}>{t('settings.saveHint')}</div>
-          {/* 表单区域 */}
-          <div style={{ flex: 1, overflowY: 'auto', paddingTop: PAGE_TOP, paddingLeft: 28, paddingRight: 28, paddingBottom: PAGE_H }}>
+            <div style={{ overflowWrap: 'anywhere', marginTop: 4 }}>{saveError}</div>
+          </div>
+        )}
+        {activeTab !== 'theme' && activeTab !== 'agent' && activeTab !== 'about' && (
+          <div style={{ padding: '8px 0 0', fontSize: 11, color: 'var(--text-secondary)' }}>{t('settings.saveHint')}</div>
+        )}
+        {/* 表单区域 */}
+        <div style={{ paddingTop: PAGE_TOP }}>
+          {activeTab === 'theme' && <ThemeSettings />}
+            {activeTab === 'agent' && <AgentSettings />}
             {activeTab === 'interface' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
                 {/* Storage Path */}
@@ -291,9 +333,9 @@ export function SettingsDialog({ onClose }: Props) {
                       style={{
                         width: CONTROL_WIDTH,
                         height: ROW_HEIGHT - 4,
-                        border: '1px solid var(--border)',
-                        borderRadius: 6,
-                        backgroundColor: 'var(--bg-secondary)',
+                        border: '1px solid var(--hairline)',
+                        borderRadius: 'var(--radius-field)',
+                        backgroundColor: 'var(--field-fill)',
                         color: 'var(--text-primary)',
                         fontSize: 13,
                         display: 'flex',
@@ -462,11 +504,38 @@ export function SettingsDialog({ onClose }: Props) {
                       { value: 'piclist', label: 'PicList' },
                       { value: 'upic', label: 'uPic' },
                       { value: 'picsee', label: 'Picsee' },
+                      { value: 's3', label: 'S3 / R2' },
                     ]}
                   />
                 </Row>
 
                 <Separator />
+
+                <Row label={`${t('settings.cleanupAttachments')}:`}>
+                  <MacButton onClick={() => { void handleCleanupAttachments(); }}>{t('settings.cleanupAction')}</MacButton>
+                </Row>
+
+                <Separator />
+
+                {config.image_upload_service === 's3' && (
+                  <>
+                    <Row label={`${t('settings.s3Endpoint')}:`}>
+                      <MacInput value={config.s3_endpoint} onChange={(value) => updateConfig({ s3_endpoint: value })} />
+                    </Row>
+                    <Row label={`${t('settings.s3Bucket')}:`}>
+                      <MacInput value={config.s3_bucket} onChange={(value) => updateConfig({ s3_bucket: value })} />
+                    </Row>
+                    <Row label={`${t('settings.s3Region')}:`}>
+                      <MacInput value={config.s3_region} onChange={(value) => updateConfig({ s3_region: value })} />
+                    </Row>
+                    <Row label={`${t('settings.s3PublicBase')}:`}>
+                      <MacInput value={config.s3_public_base} onChange={(value) => updateConfig({ s3_public_base: value })} />
+                    </Row>
+                    <div style={{ marginLeft: LABEL_WIDTH + 16, fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
+                      {t('settings.s3SecretHint')}
+                    </div>
+                  </>
+                )}
 
                 <Row label={`${t('settings.debugLog')}:`}>
                   <MacSelect
@@ -524,7 +593,6 @@ export function SettingsDialog({ onClose }: Props) {
             )}
 
             {activeTab === 'about' && <AboutPanel />}
-          </div>
         </div>
       </div>
     </div>
@@ -590,9 +658,9 @@ function MacSelect({
           paddingLeft: 10,
           paddingRight: 28,
           fontSize: 13,
-          border: '0.5px solid var(--border)',
-          borderRadius: 6,
-          backgroundColor: 'var(--bg-secondary)',
+          border: '0.5px solid var(--hairline)',
+          borderRadius: 'var(--radius-field)',
+          backgroundColor: 'var(--control-fill)',
           color: 'var(--text-primary)',
           cursor: 'pointer',
                   }}
@@ -601,11 +669,11 @@ function MacSelect({
           <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}
       </select>
-      {/* 蓝色 chevron */}
+      {/* chevron */}
       <svg
         style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
         width="11" height="11" viewBox="0 0 24 24"
-        fill="none" stroke="var(--system-blue)" strokeWidth="2.5"
+        fill="none" stroke="var(--text-tertiary)" strokeWidth="2.5"
         strokeLinecap="round" strokeLinejoin="round"
       >
         <polyline points="6 9 12 15 18 9" />
@@ -675,35 +743,12 @@ function MacInput({
         aria-describedby={invalid ? errorId : undefined}
         style={{
           width: '100%', height: ROW_HEIGHT - 4, paddingLeft: 8, paddingRight: 8, fontSize: 13,
-          border: `0.5px solid ${invalid ? 'var(--danger-color)' : 'var(--border)'}`,
-          borderRadius: 6, backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)',
+          border: `0.5px solid ${invalid ? 'var(--danger-color)' : 'var(--hairline)'}`,
+          borderRadius: 'var(--radius-field)', backgroundColor: 'var(--field-fill)', color: 'var(--text-primary)',
         }}
       />
       {invalid && <span id={errorId} role="alert" style={{ display: 'block', marginTop: 3, fontSize: 11, color: 'var(--danger-color)' }}>{t('settings.invalidValue')}</span>}
     </div>
-  );
-}
-
-// macOS 风格普通按钮
-function MacButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        height: ROW_HEIGHT - 4,
-        paddingLeft: 12,
-        paddingRight: 12,
-        fontSize: 13,
-        border: '0.5px solid var(--border)',
-        borderRadius: 6,
-        backgroundColor: 'var(--bg-secondary)',
-        color: 'var(--text-primary)',
-        cursor: 'pointer',
-                whiteSpace: 'nowrap',
-      }}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -763,8 +808,8 @@ function ShortcutList() {
             fontSize: 12,
             fontFamily: 'ui-monospace, monospace',
             color: 'var(--text-secondary)',
-            backgroundColor: 'var(--bg-secondary)',
-            border: '0.5px solid var(--border)',
+            backgroundColor: 'var(--field-fill)',
+            border: '0.5px solid var(--hairline)',
             borderRadius: 4,
             padding: '1px 6px',
           }}>

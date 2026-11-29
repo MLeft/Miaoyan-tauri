@@ -133,6 +133,8 @@ interface DocumentSession {
   pathGeneration: number;
   password: string | null;
   temporary: boolean;
+  readOnlyEncoding: boolean;
+  encoding: string;
   viewMode: ViewMode;
 }
 
@@ -182,6 +184,7 @@ interface NotesState {
   isLoading: boolean;
   isDirty: boolean;
   activeDocumentReadOnly: boolean;
+  activeDocumentEncoding: string | null;
   recoveryPaths: string[];
   setRecoveryPaths: (paths: string[]) => void;
   isDocumentWritable: (path: string) => boolean;
@@ -316,7 +319,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
   };
   const isWritable = (session?: DocumentSession) => !!session && isLive(session) &&
     get().closing !== 'destroying' && !isPdfPath(session.note.path) && !isRecovering(session.note.path) &&
-    ![...pathGuards].some(g => g.sealed && inScope(session.note.path, g));
+    !session.readOnlyEncoding && ![...pathGuards].some(g => g.sealed && inScope(session.note.path, g));
   const publishReadOnly = () => set({ activeDocumentReadOnly: !isWritable(findSession(get().activeTabPath)) });
   const waitForPathOperations = async () => {
     while (pathOperations.size) await Promise.allSettled([...pathOperations]);
@@ -340,6 +343,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
     activeEncryptionPassword: session?.password ?? null,
     isTemporaryFile: session?.temporary ?? false,
     activeDocumentReadOnly: !isWritable(session),
+    activeDocumentEncoding: session && session.readOnlyEncoding ? session.encoding : null,
   });
   const publish = (session: DocumentSession) => {
     if (!isLive(session)) return;
@@ -473,10 +477,10 @@ export const useNotesStore = create<NotesState>((set, get) => {
     publish(current);
     if (documentKey(current.note.path) !== documentKey(targetPath) && dirty(current)) void saveSession(current);
   };
-  const newSession = (note: NoteMetadata, content: string, diskVersion: string, temporary: boolean, viewMode?: ViewMode, password: string | null = null) => {
+  const newSession = (note: NoteMetadata, content: string, diskVersion: string, temporary: boolean, viewMode?: ViewMode, password: string | null = null, readOnlyEncoding = false, encoding = 'UTF-8') => {
     const revision = ++revisionClock;
     const session: DocumentSession = {
-      identity: revision, note, content, diskVersion, revision, savedRevision: revision, password, temporary,
+      identity: revision, note, content, diskVersion, revision, savedRevision: revision, password, temporary, readOnlyEncoding, encoding,
       viewMode: isPdfPath(note.path) ? 'preview' : (viewMode ?? (content.trim() ? 'preview' : 'split')),
       saveStatus: 'idle', saveError: null, savePromise: null, drainPromise: null, work: new Map(), timer: null,
       reloadGeneration: 0, pathGeneration: 0,
@@ -523,7 +527,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
       pendingOpen = null;
       // The outgoing document may have received more edits during this read.
       handOff(note.path);
-      const session = newSession(note, result.content, result.disk_version, temporary, viewMode);
+      const session = newSession(note, result.content, result.disk_version, temporary, viewMode, null, !!result.read_only, result.encoding ?? 'UTF-8');
       activate(session, [...get().openTabs, asTab(session)]);
       return requestId;
     } catch (error) {
@@ -595,6 +599,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
   isLoading: false,
   isDirty: false,
   activeDocumentReadOnly: true,
+  activeDocumentEncoding: null,
   recoveryPaths: [],
   setRecoveryPaths: (paths) => {
     set({ recoveryPaths: [...new Set(paths.map(documentKey))] });

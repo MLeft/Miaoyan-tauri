@@ -115,19 +115,19 @@ export function AnnotationPanel({
 
   return (
     <div
-      className="h-full flex flex-col shrink-0"
+      className="app-annotations h-full flex flex-col shrink-0"
       style={{
         width: '280px',
         backgroundColor: 'var(--bg-secondary)',
-        borderLeft: '1px solid var(--border)',
+        borderLeft: '1px solid var(--hairline)',
       }}
     >
       {/* Header */}
       <div
         className="flex items-center justify-between shrink-0"
-        style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}
+        style={{ padding: '10px 12px', borderBottom: '1px solid var(--hairline)' }}
       >
-        <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+        <span className="font-medium" style={{ color: 'var(--text-primary)', fontSize: 13 }}>
           批注 ({annotations.length})
         </span>
         <div className="flex items-center gap-1">
@@ -153,16 +153,17 @@ export function AnnotationPanel({
       <fieldset disabled={disabled} className="flex flex-col flex-1 min-h-0" style={{ border: 0, padding: 0, margin: 0 }}>
       {/* Pending selection input */}
       {pendingSelection && (
-        <div className="shrink-0" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
+        <div className="shrink-0" style={{ padding: '10px 12px', borderBottom: '1px solid var(--hairline)' }}>
           <div
             className="text-xs rounded mb-2"
             style={{
               padding: '6px 8px',
-              backgroundColor: 'var(--bg-tertiary)',
+              backgroundColor: 'var(--field-fill)',
               color: 'var(--text-secondary)',
               maxHeight: '60px',
               overflow: 'hidden',
-              borderLeft: '3px solid #d69e2e',
+              borderRadius: 'var(--radius-field)',
+              borderLeft: '2px solid var(--syntax-gold)',
             }}
           >
             {pendingSelection.quote.length > 80
@@ -170,7 +171,7 @@ export function AnnotationPanel({
               : pendingSelection.quote}
           </div>
           {pendingSelection.heading && (
-            <div className="text-xs mb-1" style={{ color: 'var(--text-muted, #999)' }}>
+            <div className="text-xs mb-1" style={{ color: 'var(--text-tertiary)' }}>
               § {pendingSelection.heading}
             </div>
           )}
@@ -202,8 +203,8 @@ export function AnnotationPanel({
               className="text-xs rounded cursor-pointer"
               style={{
                 padding: '3px 10px',
-                backgroundColor: 'var(--accent-icon, #2b6cb0)',
-                color: '#fff',
+                backgroundColor: 'var(--accent)',
+                color: 'var(--text-inverse)',
               }}
             >
               添加
@@ -215,19 +216,19 @@ export function AnnotationPanel({
       {/* Annotation list */}
       <div className="flex-1 overflow-y-auto" style={{ padding: '8px 12px' }}>
         {annotations.length === 0 && !pendingSelection && (
-          <div className="text-xs text-center" style={{ color: 'var(--text-muted, #999)', marginTop: '20px' }}>
+          <div className="text-xs text-center" style={{ color: 'var(--text-tertiary)', marginTop: '20px' }}>
             暂无批注<br />开启批注模式后选中文字即可添加
           </div>
         )}
         {annotations.map((ann) => (
           <div
             key={ann.id}
-            className="rounded-md mb-2 cursor-pointer"
+            className="mb-2 cursor-pointer"
             style={{
               padding: '8px 10px',
-              backgroundColor: ann.status === 'resolved' ? 'rgba(72,187,120,0.06)' : 'var(--bg-tertiary)',
-              border: `1px solid ${ann.status === 'resolved' ? 'rgba(72,187,120,0.3)' : 'var(--border)'}`,
-              opacity: ann.status === 'resolved' ? 0.7 : 1,
+              backgroundColor: ann.status === 'resolved' ? 'var(--success-bg)' : 'var(--field-fill)',
+              border: `1px solid ${ann.status === 'resolved' ? 'var(--success-border)' : 'var(--hairline)'}`,
+              borderRadius: 'var(--radius-field)',
             }}
             onClick={() => onScrollTo(ann.id)}
           >
@@ -236,7 +237,7 @@ export function AnnotationPanel({
               className="text-xs mb-1"
               style={{
                 color: 'var(--text-secondary)',
-                borderLeft: '2px solid #d69e2e',
+                borderLeft: '2px solid var(--syntax-gold)',
                 paddingLeft: '6px',
                 maxHeight: '32px',
                 overflow: 'hidden',
@@ -284,7 +285,7 @@ export function AnnotationPanel({
                   <button
                     onClick={() => { void saveEdit(ann.id); }}
                     className="text-xs rounded cursor-pointer"
-                    style={{ padding: '2px 8px', backgroundColor: 'var(--accent-icon, #2b6cb0)', color: '#fff' }}
+                    style={{ padding: '2px 8px', backgroundColor: 'var(--accent)', color: 'var(--text-inverse)' }}
                   >保存</button>
                 </div>
               </div>
@@ -298,7 +299,7 @@ export function AnnotationPanel({
             <div className="flex items-center justify-between gap-1 mt-1">
               <span
                 className="text-xs truncate"
-                style={{ color: 'var(--text-muted, #999)', fontSize: '10px', minWidth: 0, flex: '1 1 auto' }}
+                style={{ color: 'var(--text-tertiary)', fontSize: '10px', minWidth: 0, flex: '1 1 auto' }}
               >
                 {ann.heading ? `§ ${ann.heading}` : ''}
               </span>
@@ -307,7 +308,7 @@ export function AnnotationPanel({
                   <button
                     onClick={() => onResolve(ann.id)}
                     className="cursor-pointer rounded flex items-center"
-                    style={{ padding: '1px 4px', color: '#48bb78' }}
+                    style={{ padding: '1px 4px', color: 'var(--success-color)' }}
                     title="标记已处理"
                   >
                     <IconCheck />
@@ -316,7 +317,7 @@ export function AnnotationPanel({
                   <button
                     onClick={() => onReopen(ann.id)}
                     className="cursor-pointer rounded flex items-center"
-                    style={{ padding: '1px 4px', color: '#d69e2e' }}
+                    style={{ padding: '1px 4px', color: 'var(--syntax-gold)' }}
                     title="重新打开"
                   >
                     <IconUndo />
@@ -325,7 +326,7 @@ export function AnnotationPanel({
                 <button
                   onClick={() => { setEditingId(ann.id); setEditText(ann.comment); }}
                   className="cursor-pointer rounded flex items-center"
-                  style={{ padding: '1px 4px', color: 'var(--text-muted, #999)' }}
+                  style={{ padding: '1px 4px', color: 'var(--text-tertiary)' }}
                   title="编辑批注"
                 >
                   <IconEdit />
@@ -333,7 +334,7 @@ export function AnnotationPanel({
                 <button
                   onClick={() => onDelete(ann.id)}
                   className="cursor-pointer rounded flex items-center"
-                  style={{ padding: '1px 4px', color: 'var(--text-muted, #999)' }}
+                  style={{ padding: '1px 4px', color: 'var(--text-tertiary)' }}
                   title="删除批注"
                 >
                   <IconTrash />
@@ -346,15 +347,16 @@ export function AnnotationPanel({
 
       {/* Footer: clear resolved */}
       {allResolved && (
-        <div className="shrink-0" style={{ padding: '8px 12px', borderTop: '1px solid var(--border)' }}>
+        <div className="shrink-0" style={{ padding: '8px 12px', borderTop: '1px solid var(--hairline)' }}>
           <button
             onClick={onClearResolved}
-            className="w-full text-xs rounded cursor-pointer"
+            className="w-full text-xs cursor-pointer"
             style={{
               padding: '6px 0',
-              backgroundColor: 'rgba(72,187,120,0.1)',
-              color: '#48bb78',
-              border: '1px solid rgba(72,187,120,0.3)',
+              backgroundColor: 'var(--success-bg)',
+              color: 'var(--success-color)',
+              border: '1px solid var(--success-border)',
+              borderRadius: 'var(--radius-field)',
             }}
           >
             全部已处理，清空批注

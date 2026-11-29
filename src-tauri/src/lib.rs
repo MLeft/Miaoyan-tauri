@@ -1,11 +1,13 @@
 mod commands;
 mod models;
+mod mcp;
 mod services;
 
 use commands::*;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use tauri::{Emitter, Manager};
 
+#[cfg(not(test))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -28,7 +30,8 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .manage(file_association::PendingOpenFiles(std::sync::Mutex::new(Vec::new())))
-        .manage(services::persistence::Persistence::new(services::storage::get_config_dir()))
+        .manage(std::sync::Arc::new(services::persistence::Persistence::new(services::storage::get_config_dir())))
+        .manage(mcp::McpState::default())
         .manage(services::watcher::WatcherState::default())
         .manage(services::search::SearchState::default())
         .manage(services::scanning::ScanState::default())
@@ -65,6 +68,7 @@ pub fn run() {
                     eprintln!("Warning: failed to register global shortcut Alt+Meta+M: {e}");
                 }
             }
+            mcp::autostart(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -86,8 +90,14 @@ pub fn run() {
             retry_document_recovery,
             create_note,
             delete_note,
+            list_trash,
+            restore_trash,
+            empty_trash,
             rename_note,
             create_folder,
+            import_markdown,
+            scan_unused_attachments,
+            trash_unused_attachments,
             search_notes,
             start_search_session,
             invalidate_search,
@@ -102,11 +112,13 @@ pub fn run() {
             get_pinned_notes,
             toggle_pin,
             save_image,
+            save_attachment,
             get_backlinks,
             save_sort_order,
             get_sort_order,
             set_always_on_top,
             upload_image,
+            upload_image_s3,
             detect_cloud_sync,
             get_sync_status,
             encrypt_note,
@@ -127,6 +139,10 @@ pub fn run() {
             get_pending_open_files,
             get_md_association_status,
             set_md_association,
+            mcp::mcp_status,
+            mcp::mcp_set_enabled,
+            mcp::mcp_get_client_config,
+            mcp::mcp_rotate_token,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

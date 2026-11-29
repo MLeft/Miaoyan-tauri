@@ -443,3 +443,82 @@ body.miaoyan-split-mode::-webkit-scrollbar {
 body.miaoyan-split-mode {
   scrollbar-width: none;
 }
+
+/* ── GitHub Alerts (V4.1) ───────────────────────────────────── */
+.markdown-alert {
+  margin: 1.1em 0;
+  padding: 10px 14px 10px 14px;
+  border-left: 3px solid var(--alert-accent, var(--primary-color));
+  border-radius: 0 var(--border-radius) var(--border-radius) 0;
+  background: var(--alert-bg, var(--primary-light));
+  color: var(--text-color);
+}
+.markdown-alert > p { margin: 0; }
+.markdown-alert > p + p { margin-top: .55em; }
+.markdown-alert .markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 .35em;
+  font-family: var(--text-font);
+  font-size: .82em;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--alert-accent, var(--primary-color));
+}
+.markdown-alert .markdown-alert-title::before {
+  content: '';
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; flex: none;
+}
+.markdown-alert-note { --alert-accent: #4A7DB5; --alert-bg: rgba(74,125,181,.10); }
+.markdown-alert-tip { --alert-accent: var(--primary-color); --alert-bg: var(--primary-light); }
+.markdown-alert-important { --alert-accent: #7C5CBF; --alert-bg: rgba(124,92,191,.10); }
+.markdown-alert-warning { --alert-accent: #A8741A; --alert-bg: rgba(168,116,26,.10); }
+.markdown-alert-caution { --alert-accent: #B4433A; --alert-bg: rgba(180,67,58,.10); }
+.darkmode .markdown-alert-note { --alert-accent: #8FB6E8; --alert-bg: rgba(143,182,232,.10); }
+.darkmode .markdown-alert-tip { --alert-accent: #54C59F; --alert-bg: rgba(84,197,159,.10); }
+.darkmode .markdown-alert-important { --alert-accent: #B39DEE; --alert-bg: rgba(179,157,238,.10); }
+.darkmode .markdown-alert-warning { --alert-accent: #E0B25C; --alert-bg: rgba(224,178,92,.10); }
+.darkmode .markdown-alert-caution { --alert-accent: #E58B82; --alert-bg: rgba(229,139,130,.10); }
+
+/* Keep alert cards full width even though plain .heti blockquotes are fit-content. */
+.heti blockquote.markdown-alert {
+  width: auto;
+  max-width: 100%;
+  margin: 1.1em 0;
+  padding: 10px 14px;
+  color: var(--text-color);
+  border-left: 3px solid var(--alert-accent, var(--primary-color));
+  border-radius: 0 var(--border-radius) var(--border-radius) 0;
+  background: var(--alert-bg, var(--primary-light));
+  line-height: inherit;
+  overflow: visible;
+}
+.heti blockquote.markdown-alert > p { margin: 0; }
+.heti blockquote.markdown-alert > p + p { margin-top: .55em; }
+.heti blockquote.markdown-alert .markdown-alert-title {
+  margin: 0 0 .35em;
+  line-height: 1.2;
+  color: var(--alert-accent, var(--primary-color));
+}
+
+/* Video/audio attachments and YouTube embeds */
+.markdown-media {
+  display: block;
+  max-width: 100%;
+  margin: 1em auto;
+  border-radius: var(--border-radius);
+  background: var(--diagram-bg);
+}
+.youtube-embed {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 16 / 9;
+  margin: 1em auto;
+  border: 0;
+  border-radius: var(--border-radius);
+  background: var(--diagram-bg);
+}

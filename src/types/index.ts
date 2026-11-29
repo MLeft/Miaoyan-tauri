@@ -1,3 +1,5 @@
+import type { ThemeDefinition } from '../theme/types';
+
 export interface NoteMetadata {
   id: string;
   title: string;
@@ -14,6 +16,8 @@ export interface NoteContent {
   id: string;
   content: string;
   disk_version: string;
+  encoding?: string;
+  read_only?: boolean;
 }
 
 export interface Project {
@@ -28,6 +32,8 @@ export interface Project {
 export interface AppConfig {
   storage_path: string;
   theme: string;
+  theme_id: string;
+  custom_themes: ThemeDefinition[];
   language: string;
   editor_font_family: string;
   editor_font_size: number;
@@ -48,7 +54,11 @@ export interface AppConfig {
   line_height: number;
   line_spacing: number;
   letter_spacing: number;
-  image_upload_service: 'none' | 'picgo' | 'upic' | 'picsee' | 'piclist';
+  image_upload_service: 'none' | 'picgo' | 'upic' | 'picsee' | 'piclist' | 's3';
+  s3_endpoint: string;
+  s3_bucket: string;
+  s3_region: string;
+  s3_public_base: string;
   extra_folders: string[];
   debug_log: boolean;
 }

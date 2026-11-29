@@ -7,6 +7,7 @@ export interface ContextMenuProps {
   visible: boolean;
   onClose: () => void;
   onAction: (action: string) => void;
+  inTable?: boolean;
 }
 
 interface MenuItem {
@@ -15,7 +16,7 @@ interface MenuItem {
   divider?: boolean;
 }
 
-const menuItems: MenuItem[] = [
+const baseMenuItems: MenuItem[] = [
   { action: 'bold', shortcut: '⌘B' },
   { action: 'italic', shortcut: '⌘I' },
   { action: 'strikethrough' },
@@ -28,10 +29,22 @@ const menuItems: MenuItem[] = [
   { action: 'link', shortcut: '⌘K' },
   { action: 'image' },
   { action: 'codeBlock' },
+  { divider: true, action: '' },
+  { action: 'cleanTypography', shortcut: '⇧⌘T' },
 ];
 
-export function ContextMenu({ x, y, visible, onClose, onAction }: ContextMenuProps) {
+const tableMenuItems: MenuItem[] = [
+  { divider: true, action: '' },
+  { action: 'formatTable' },
+  { action: 'addTableRow' },
+  { action: 'deleteTableRow' },
+  { action: 'addTableColumn' },
+  { action: 'deleteTableColumn' },
+];
+
+export function ContextMenu({ x, y, visible, onClose, onAction, inTable }: ContextMenuProps) {
   const { t } = useTranslation();
+  const menuItems = inTable ? [...baseMenuItems, ...tableMenuItems] : baseMenuItems;
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Adjust position to keep menu within viewport
@@ -93,17 +106,15 @@ export function ContextMenu({ x, y, visible, onClose, onAction }: ContextMenuPro
   return (
     <div
       ref={menuRef}
-      className="fixed z-[9999] py-1 select-none dialog-content"
+      className="app-floating fixed z-[9999] py-1 select-none dialog-content"
       style={{
         left: pos.x,
         top: pos.y,
         width: '200px',
         backgroundColor: 'var(--bg-secondary)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        border: '1px solid var(--border)',
-        borderRadius: '8px',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+        border: '1px solid var(--hairline)',
+        borderRadius: 'var(--radius-float)',
+        boxShadow: 'var(--shadow-md)',
         fontSize: '13px',
       }}
     >
@@ -136,8 +147,8 @@ export function ContextMenu({ x, y, visible, onClose, onAction }: ContextMenuPro
             }}
             onClick={() => handleItemClick(item.action)}
             onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--accent)';
-              e.currentTarget.style.color = 'var(--text-inverse)';
+              e.currentTarget.style.backgroundColor = 'var(--selection-bg)';
+              e.currentTarget.style.color = 'var(--text-primary)';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = 'transparent';

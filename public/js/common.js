@@ -244,6 +244,31 @@ const MiaoYanCommon = {
     return hash;
   },
 
+  setupYouTubeEmbeds() {
+    const anchors = document.querySelectorAll('#write a[href]');
+    for (const anchor of anchors) {
+      const href = anchor.getAttribute('href') || '';
+      if (!/^https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)/i.test(href)) continue;
+      if ((anchor.textContent || '').trim() !== href && anchor.dataset.youtube !== '') continue;
+      let id = '';
+      try {
+        const url = new URL(href, window.location.href);
+        if (url.hostname.includes('youtu.be')) id = url.pathname.slice(1).split('/')[0];
+        else if (url.pathname.startsWith('/shorts/')) id = url.pathname.split('/')[2] || '';
+        else id = url.searchParams.get('v') || '';
+      } catch (_) { continue; }
+      if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) continue;
+      const frame = document.createElement('iframe');
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + id;
+      frame.className = 'youtube-embed';
+      frame.loading = 'lazy';
+      frame.allow = 'accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'no-referrer';
+      anchor.replaceWith(frame);
+    }
+  },
+
   initializeCore() {
     if (window.hljs) {
       document.querySelectorAll('pre code').forEach((block) => {

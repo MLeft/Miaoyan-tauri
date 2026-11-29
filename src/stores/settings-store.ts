@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AppConfig } from '../types';
 import { getConfig, saveConfig, setScanRoots } from '../services/tauri-bridge';
 import { pathIdentity } from '../utils/path-identity';
+import settingsSpec from '../../shared/settings-spec.json';
 
 interface SettingsState {
   config: AppConfig;
@@ -14,16 +15,21 @@ interface SettingsState {
   loadConfig: () => Promise<void>;
   updateConfig: (partial: Partial<AppConfig>) => Promise<boolean>;
   retrySave: () => Promise<boolean>;
+  applyExternalConfig: (config: AppConfig) => void;
 }
+
+const CONTENT_FONT_STACK = "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif";
 
 const defaultConfig: AppConfig = {
   storage_path: '',
   theme: 'system',
+  theme_id: 'paper-ink',
+  custom_themes: [],
   language: 'en',
-  editor_font_family: "'TsangerJinKai02', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  editor_font_size: 15,
-  preview_font_family: 'system-ui',
-  preview_font_size: 15,
+  editor_font_family: CONTENT_FONT_STACK,
+  editor_font_size: 16,
+  preview_font_family: CONTENT_FONT_STACK,
+  preview_font_size: 16,
   code_font_family: 'Menlo, monospace',
   show_sidebar: true,
   show_notes_list: true,
@@ -36,34 +42,28 @@ const defaultConfig: AppConfig = {
   line_ending: 'lf',
   title_font_size: 20,
   presentation_font_size: 24,
-  line_height: 1.3,
+  line_height: 1.7,
   line_spacing: 3.0,
   letter_spacing: 0.5,
   image_upload_service: 'none',
   extra_folders: [],
   debug_log: false,
+  s3_endpoint: '',
+  s3_bucket: '',
+  s3_region: 'auto',
+  s3_public_base: '',
 };
 
-const numericSettings: Partial<Record<keyof AppConfig, [number, number]>> = {
-  editor_font_size: [8, 96], preview_font_size: [8, 96],
-  auto_save_interval: [0, 3_600_000], title_font_size: [12, 48],
-  presentation_font_size: [16, 72], line_height: [1, 3],
-  line_spacing: [0.5, 10], letter_spacing: [0, 2],
-};
+const numericSettings = settingsSpec.numeric as unknown as Partial<Record<keyof AppConfig, [number, number]>>;
 
-const choiceSettings: Partial<Record<keyof AppConfig, string[]>> = {
-  theme: ['system', 'light', 'dark'], language: ['en', 'zh-Hans', 'zh-Hant', 'es', 'ja'],
-  split_mode: ['editor', 'preview', 'split'], button_display: ['always', 'hover', 'hide'],
-  preview_width: ['600', '800', '1000', '1200', '1400', 'full'], line_ending: ['lf', 'crlf'],
-  image_upload_service: ['none', 'picgo', 'upic', 'picsee', 'piclist'],
-};
+const choiceSettings = settingsSpec.choices as Partial<Record<keyof AppConfig, string[]>>;
 
 function invalidSetting(partial: Partial<AppConfig>): string | null {
   for (const [key, [min, max]] of Object.entries(numericSettings)) {
     if (!(key in partial)) continue;
     const value = partial[key as keyof AppConfig];
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) return key;
-    if (key === 'auto_save_interval' && !Number.isInteger(value)) return key;
+    if (settingsSpec.integer.includes(key) && !Number.isInteger(value)) return key;
   }
   for (const [key, choices] of Object.entries(choiceSettings)) {
     if (key in partial && !choices.includes(partial[key as keyof AppConfig] as string)) return key;
@@ -71,6 +71,8 @@ function invalidSetting(partial: Partial<AppConfig>): string | null {
   for (const key of ['editor_font_family', 'preview_font_family', 'code_font_family'] as const) {
     if (key in partial && (typeof partial[key] !== 'string' || !partial[key]!.trim())) return key;
   }
+  if ('theme_id' in partial && (typeof partial.theme_id !== 'string' || !partial.theme_id.trim())) return 'theme_id';
+  if ('custom_themes' in partial && !Array.isArray(partial.custom_themes)) return 'custom_themes';
   return null;
 }
 
@@ -96,10 +98,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         let config = await getConfig();
         // The mono editor font was a port artifact, not a deliberate choice;
         // migrate that exact legacy default to the signature Kai font once.
+        // The preview font used to be a dead system-ui default; align it with
+        // the signature content face and make the setting actually apply.
+        let migrated = false;
         if (config.editor_font_family === 'ui-monospace') {
           config = { ...config, editor_font_family: defaultConfig.editor_font_family };
-          void saveConfig(config).catch(() => {});
+          migrated = true;
         }
+        if (config.preview_font_family === 'system-ui') {
+          config = { ...config, preview_font_family: defaultConfig.preview_font_family };
+          migrated = true;
+        }
+        if (!config.theme_id) config = { ...config, theme_id: defaultConfig.theme_id };
+        if (!Array.isArray(config.custom_themes)) config = { ...config, custom_themes: [] };
+        if (migrated) void saveConfig(config).catch(() => {});
         const storageRevision = get().storageRevision + Number(pathIdentity(get().config.storage_path) !== pathIdentity(config.storage_path));
         setScanRoots(config.storage_path, config.extra_folders);
         set({ config, draftConfig: null, storageRevision, loaded: true, loadError: null });
@@ -144,5 +156,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     retrySave: () => get().updateConfig({}),
+
+    // MCP 只能改白名单设置，不能改库路径；路径不一致说明载荷异常或竞态，直接忽略。
+    applyExternalConfig: (config) => {
+      const current = get().config;
+      if (pathIdentity(current.storage_path) !== pathIdentity(config.storage_path)) return;
+      set({ config, loaded: true, loadError: null });
+    },
   };
 });

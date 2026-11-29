@@ -1,30 +1,45 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNotesStore } from '../../stores/notes-store';
 import { listVersions, getVersion, restoreVersion } from '../../services/tauri-bridge';
 import type { VersionEntry } from '../../services/tauri-bridge';
+import { diffLines } from '../../services/text-diff';
 
 interface Props {
   onClose: () => void;
 }
 
 export function VersionHistory({ onClose }: Props) {
-  const { activeNote, selectNote } = useNotesStore();
+  const { t } = useTranslation();
+  const { activeNote, activeContent, selectNote } = useNotesStore();
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [previewContent, setPreviewContent] = useState<string | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<VersionEntry | null>(null);
+  const [stats, setStats] = useState<Record<string, { added: number; removed: number }>>({});
 
   useEffect(() => {
     if (!activeNote) return;
-    loadVersions();
+    void loadVersions();
   }, [activeNote?.path]);
 
   const loadVersions = async () => {
     if (!activeNote) return;
     try {
-      const v = await listVersions(activeNote.path);
-      setVersions(v);
-    } catch (e) {
-      console.error('Failed to load versions:', e);
+      const list = await listVersions(activeNote.path);
+      setVersions(list);
+      const current = useNotesStore.getState().activeContent;
+      const loaded = await Promise.all(list.map(async version => {
+        try {
+          const text = await getVersion(activeNote.path, version);
+          const diff = diffLines(text, current);
+          return [version.filename, { added: diff.added, removed: diff.removed }] as const;
+        } catch {
+          return [version.filename, { added: 0, removed: 0 }] as const;
+        }
+      }));
+      setStats(Object.fromEntries(loaded));
+    } catch (error) {
+      console.error('Failed to load versions:', error);
     }
   };
 
@@ -32,10 +47,9 @@ export function VersionHistory({ onClose }: Props) {
     if (!activeNote) return;
     setSelectedVersion(version);
     try {
-      const content = await getVersion(activeNote.path, version);
-      setPreviewContent(content);
-    } catch (e) {
-      console.error('Failed to load version:', e);
+      setPreviewContent(await getVersion(activeNote.path, version));
+    } catch (error) {
+      console.error('Failed to load version:', error);
     }
   };
 
@@ -43,95 +57,112 @@ export function VersionHistory({ onClose }: Props) {
     if (!activeNote || !selectedVersion) return;
     try {
       await restoreVersion(activeNote.path, selectedVersion);
-      // Reload note
       await selectNote(activeNote);
       onClose();
-    } catch (e) {
-      console.error('Failed to restore version:', e);
+    } catch (error) {
+      console.error('Failed to restore version:', error);
     }
   };
 
   const formatTimestamp = (ts: string) => {
-    // Format: 20250517_143022 -> 2025-05-17 14:30:22
     const match = ts.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/);
-    if (match) {
-      return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}:${match[6]}`;
-    }
-    return ts;
+    return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}:${match[6]}` : ts;
   };
+
+  const diff = useMemo(() => previewContent === null ? null : diffLines(previewContent, activeContent), [previewContent, activeContent]);
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center dialog-overlay"
-      style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}
+      style={{ backgroundColor: 'rgba(0,0,0,0.32)' }}
       onClick={onClose}
     >
       <div
-        className="w-[700px] max-h-[500px] rounded-lg overflow-hidden flex flex-col dialog-content"
-        style={{
-          backgroundColor: 'var(--bg-secondary)',
-          boxShadow: 'var(--shadow-lg)',
-          border: '1px solid var(--border)',
-        }}
-        onClick={(e) => e.stopPropagation()}
+        className="w-[760px] max-h-[560px] rounded-[10px] overflow-hidden flex flex-col dialog-content app-surface"
+        style={{ backgroundColor: 'var(--bg-primary)', boxShadow: 'var(--shadow-window), 0 0 0 0.5px var(--border)' }}
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
-          <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Version History</h2>
-          <button onClick={onClose} className="text-lg btn-hover-transition" style={{ color: 'var(--text-tertiary)' }}>&times;</button>
+        <div className="flex items-center justify-between px-5" style={{ height: 52, borderBottom: '1px solid var(--hairline)' }}>
+          <h2 className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{t('version.title')}</h2>
+          <button
+            onClick={onClose}
+            aria-label={t('version.close')}
+            className="flex items-center justify-center"
+            style={{ width: 28, height: 28, border: 'none', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 18 }}
+          >
+            ×
+          </button>
         </div>
 
         <div className="flex flex-1 overflow-hidden">
-          {/* Version list */}
-          <div className="w-56 overflow-y-auto" style={{ borderRight: '1px solid var(--border)' }}>
+          <div className="w-64 overflow-y-auto" style={{ borderRight: '1px solid var(--hairline)' }}>
             {versions.length === 0 ? (
-              <p className="p-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>No version history</p>
-            ) : (
-              versions.map((v) => (
+              <p className="p-4 text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('version.noVersions')}</p>
+            ) : versions.map(version => {
+              const change = stats[version.filename];
+              return (
                 <button
-                  key={v.filename}
-                  onClick={() => handlePreview(v)}
+                  key={version.filename}
+                  onClick={() => void handlePreview(version)}
                   className="w-full text-left px-4 py-2 text-xs btn-hover-transition"
                   style={{
-                    borderBottom: '1px solid var(--border-light)',
-                    backgroundColor: selectedVersion?.filename === v.filename ? 'var(--accent-light)' : 'transparent',
+                    borderBottom: '1px solid var(--hairline)',
+                    backgroundColor: selectedVersion?.filename === version.filename ? 'var(--selection-bg)' : 'transparent',
                     color: 'var(--text-primary)',
                   }}
-                  onMouseEnter={(e) => { if (selectedVersion?.filename !== v.filename) e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'; }}
-                  onMouseLeave={(e) => { if (selectedVersion?.filename !== v.filename) e.currentTarget.style.backgroundColor = 'transparent'; }}
                 >
-                  <div style={{ color: 'var(--text-primary)' }}>{formatTimestamp(v.timestamp)}</div>
-                  <div className="mt-0.5" style={{ color: 'var(--text-tertiary)' }}>{(v.size / 1024).toFixed(1)} KB</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{formatTimestamp(version.timestamp)}</span>
+                    {change && (change.added || change.removed) ? (
+                      <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-tertiary)' }}>
+                        <span style={{ color: 'var(--success-color)' }}>+{change.added}</span>{' '}
+                        <span style={{ color: 'var(--danger-color)' }}>−{change.removed}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-0.5" style={{ color: 'var(--text-tertiary)' }}>{(version.size / 1024).toFixed(1)} KB</div>
                 </button>
-              ))
-            )}
+              );
+            })}
           </div>
 
-          {/* Preview */}
-          <div className="flex-1 overflow-y-auto p-4">
-            {previewContent !== null ? (
-              <pre className="text-xs whitespace-pre-wrap leading-relaxed font-code" style={{ color: 'var(--text-primary)' }}>
-                {previewContent}
-              </pre>
+          <div className="flex-1 overflow-auto">
+            {diff ? (
+              <div className="py-2 font-code" style={{ fontSize: 12, lineHeight: 1.6 }}>
+                {diff.lines.map((line, index) => (
+                  <div
+                    key={index}
+                    className="flex gap-2 px-3"
+                    style={{
+                      backgroundColor: line.kind === 'add' ? 'rgba(28,93,51,.09)' : line.kind === 'remove' ? 'rgba(180,67,58,.09)' : 'transparent',
+                      color: line.kind === 'add' ? 'var(--success-color)' : line.kind === 'remove' ? 'var(--danger-color)' : 'var(--text-primary)',
+                    }}
+                  >
+                    <span style={{ width: 28, textAlign: 'right', color: 'var(--text-tertiary)', flex: 'none' }}>{line.oldLine ?? ''}</span>
+                    <span style={{ width: 28, textAlign: 'right', color: 'var(--text-tertiary)', flex: 'none' }}>{line.newLine ?? ''}</span>
+                    <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.text || ' '}</span>
+                  </div>
+                ))}
+              </div>
             ) : (
-              <p className="text-sm text-center mt-8" style={{ color: 'var(--text-tertiary)' }}>Select a version to preview</p>
+              <p className="text-xs text-center mt-8" style={{ color: 'var(--text-tertiary)' }}>{t('version.select')}</p>
             )}
           </div>
         </div>
 
-        {/* Actions */}
         {selectedVersion && (
-          <div className="flex justify-end px-5 py-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <div className="flex items-center justify-between px-5" style={{ height: 52, borderTop: '1px solid var(--hairline)' }}>
+            {diff ? (
+              <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
+                +{diff.added} / −{diff.removed}
+              </span>
+            ) : <span />}
             <button
-              onClick={handleRestore}
-              className="px-4 py-1.5 text-sm rounded btn-hover-transition"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--text-inverse)',
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--accent-hover)'}
-              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--accent)'}
+              onClick={() => void handleRestore()}
+              className="btn-hover-transition"
+              style={{ height: 26, padding: '0 12px', borderRadius: 'var(--radius-pill)', border: 'none', backgroundColor: 'var(--accent)', color: 'var(--text-inverse)', fontSize: 12, cursor: 'pointer' }}
             >
-              Restore this version
+              {t('version.restore')}
             </button>
           </div>
         )}

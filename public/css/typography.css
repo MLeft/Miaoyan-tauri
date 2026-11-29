@@ -20,8 +20,8 @@ a {
 /* Core Typography */
 .heti {
   font-weight: 400;
-  line-height: 1.74;
-  letter-spacing: 0.04em;
+  line-height: 1.64;
+  letter-spacing: 0.02em;
   overflow-wrap: break-word;
   word-wrap: break-word;
   hyphens: auto;
@@ -86,15 +86,15 @@ a {
 }
 
 .heti h1 {
-  font-size: 2em;
+  font-size: 1.76em;
 }
 
 .heti h2 {
-  font-size: 1.5em;
+  font-size: 1.41em;
 }
 
 .heti h3 {
-  font-size: 1.25em;
+  font-size: 1.18em;
 }
 
 .heti h3,
@@ -1007,3 +1007,7 @@ mjx-container[display='block'] {
   margin-block-start: 0.8em;
   margin-block-end: 1.6em;
 }
+
+/* Long list items wrap under their own words, not under the dash. */
+.heti li { overflow-wrap: anywhere; }
+.heti li > p { margin-block-start: 0; margin-block-end: 0; }

@@ -11,7 +11,8 @@
   "sidebar": {
     "folders": "文件夹",
     "allNotes": "全部笔记",
-    "newFolder": "新文件夹名称："
+    "newFolder": "新文件夹名称：",
+    "importMarkdown": "导入 Markdown"
   },
   "notesList": {
     "search": "搜索...",
@@ -128,7 +129,33 @@
     "imageUploadService": "图片上传服务",
     "imageUploadNone": "无（本地保存）",
     "debugLog": "调试日志",
-    "about": "关于"
+    "about": "关于",
+    "themeStudio": "主题工作室",
+    "agentIntegration": "Agent 集成",
+    "agentIntro": "通过仅本机可访问的 MCP 服务连接 AI Agent。",
+    "agentEnable": "启用 MCP",
+    "agentDisable": "停用 MCP",
+    "agentRunning": "运行中",
+    "agentStopped": "已停止",
+    "agentEndpoint": "端点",
+    "agentToken": "MCP Token",
+    "agentCopyConfig": "复制 MCP 配置",
+    "agentCopied": "已复制",
+    "agentRotate": "重新生成 Token",
+    "agentRotateConfirm": "重新生成会让已配置的 Agent 失效，需要更新为新 Token。继续？",
+    "agentSecurity": "仅监听 127.0.0.1 并校验 Bearer Token；笔记删除进入应用回收站，设置只开放安全白名单。",
+    "agentTools": "暴露 18 个工具：笔记读取/写入/编辑/搜索、主题与白名单设置。",
+    "cleanupAttachments": "未使用附件",
+    "cleanupAction": "扫描并清理…",
+    "cleanupConfirm": "找到 {count} 个未被任何笔记引用的附件：\n\n{list}\n\n移到系统回收站？",
+    "cleanupDone": "已清理 {count} 个附件",
+    "cleanupFailed": "附件清理失败",
+    "noUnusedAttachments": "没有未使用的附件",
+    "s3Endpoint": "S3 Endpoint",
+    "s3Bucket": "Bucket",
+    "s3Region": "Region",
+    "s3PublicBase": "公共访问域名",
+    "s3SecretHint": "密钥不写入配置：请设置环境变量 MIAOYAN_S3_ACCESS_KEY 与 MIAOYAN_S3_SECRET_KEY 后重启应用。"
   },
   "contextMenu": {
     "pin": "置顶",
@@ -148,7 +175,13 @@
     "todo": "待办事项",
     "link": "链接",
     "image": "图片",
-    "codeBlock": "代码块"
+    "codeBlock": "代码块",
+    "cleanTypography": "清理排版",
+    "formatTable": "格式化表格",
+    "addTableRow": "下方插入行",
+    "deleteTableRow": "删除当前行",
+    "addTableColumn": "右侧插入列",
+    "deleteTableColumn": "删除当前列"
   },
   "export": {
     "pdf": "PDF",
@@ -159,7 +192,9 @@
   "version": {
     "title": "版本历史",
     "restore": "恢复此版本",
-    "noVersions": "暂无版本历史"
+    "noVersions": "暂无版本历史",
+    "close": "关闭",
+    "select": "选择一个版本查看差异"
   },
   "backlinks": {
     "title": "反向链接",
@@ -240,7 +275,8 @@
     "openInTerminal": "在终端中打开",
     "delete": "删除文件夹",
     "copyName": "复制文件夹名称",
-    "copyPath": "复制文件夹路径"
+    "copyPath": "复制文件夹路径",
+    "importHere": "导入 Markdown 到此处…"
   },
   "tabMenu": {
     "copyPath": "复制路径"
@@ -260,5 +296,22 @@
     "prevMatch": "上一个匹配",
     "nextMatch": "下一个匹配",
     "closeSearch": "关闭搜索"
+  },
+  "toc": {
+    "title": "目录",
+    "empty": "没有找到标题"
+  },
+  "trash": {
+    "title": "回收站",
+    "hint": "删除的笔记会在这里保留 50 条，可恢复",
+    "empty": "清空",
+    "emptyList": "回收站是空的",
+    "restore": "恢复",
+    "restored": "已恢复笔记",
+    "restoreFailed": "恢复失败",
+    "emptyConfirm": "清空回收站？此操作不可撤销。",
+    "emptied": "回收站已清空",
+    "emptyFailed": "清空失败",
+    "close": "关闭"
   }
 }

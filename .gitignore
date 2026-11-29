@@ -41,3 +41,6 @@ miaoyan-window-screenshot.png
 *.njsproj
 *.sln
 *.sw?
+
+# Agent tooling cache
+.qoder/

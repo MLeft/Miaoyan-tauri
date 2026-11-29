@@ -11,7 +11,8 @@
   "sidebar": {
     "folders": "フォルダ",
     "allNotes": "すべてのノート",
-    "newFolder": "新しいフォルダ名："
+    "newFolder": "新しいフォルダ名：",
+    "importMarkdown": "Markdown をインポート"
   },
   "notesList": {
     "search": "検索...",
@@ -128,7 +129,33 @@
     "imageUploadService": "画像アップロードサービス",
     "imageUploadNone": "なし（ローカル保存）",
     "debugLog": "デバッグログ",
-    "about": "このアプリについて"
+    "about": "このアプリについて",
+    "themeStudio": "テーマスタジオ",
+    "agentIntegration": "エージェント連携",
+    "agentIntro": "ローカル専用の MCP サーバーで AI エージェントを接続します。",
+    "agentEnable": "MCP を有効化",
+    "agentDisable": "MCP を無効化",
+    "agentRunning": "稼働中",
+    "agentStopped": "停止中",
+    "agentEndpoint": "エンドポイント",
+    "agentToken": "MCP トークン",
+    "agentCopyConfig": "MCP 設定をコピー",
+    "agentCopied": "コピーしました",
+    "agentRotate": "トークンを再生成",
+    "agentRotateConfirm": "再生成すると設定済みのエージェントは新しいトークンが必要になります。続行しますか？",
+    "agentSecurity": "127.0.0.1 のみで待ち受け、Bearer トークンを検証します。削除はアプリのゴミ箱に入り、設定は安全なホワイトリストに限定されます。",
+    "agentTools": "18 個のツール：ノートの読み取り/書き込み/編集/検索、テーマ、ホワイトリスト設定。",
+    "cleanupAttachments": "未使用の添付ファイル",
+    "cleanupAction": "スキャンして整理…",
+    "cleanupConfirm": "どのノートからも参照されていない添付ファイルが {count} 件あります：\n\n{list}\n\nごみ箱に移動しますか？",
+    "cleanupDone": "{count} 件の添付ファイルを整理しました",
+    "cleanupFailed": "添付ファイルの整理に失敗しました",
+    "noUnusedAttachments": "未使用の添付ファイルはありません",
+    "s3Endpoint": "S3 エンドポイント",
+    "s3Bucket": "バケット",
+    "s3Region": "リージョン",
+    "s3PublicBase": "公開ベース URL",
+    "s3SecretHint": "秘密鍵は設定に保存しません。MIAOYAN_S3_ACCESS_KEY と MIAOYAN_S3_SECRET_KEY を環境変数に設定して再起動してください。"
   },
   "contextMenu": {
     "pin": "ピン留め",
@@ -148,7 +175,13 @@
     "todo": "ToDo",
     "link": "リンク",
     "image": "画像",
-    "codeBlock": "コードブロック"
+    "codeBlock": "コードブロック",
+    "cleanTypography": "タイポグラフィ整理",
+    "formatTable": "表を整形",
+    "addTableRow": "下に行を挿入",
+    "deleteTableRow": "行を削除",
+    "addTableColumn": "右に列を挿入",
+    "deleteTableColumn": "列を削除"
   },
   "export": {
     "pdf": "PDF",
@@ -159,7 +192,9 @@
   "version": {
     "title": "バージョン履歴",
     "restore": "このバージョンを復元",
-    "noVersions": "バージョン履歴なし"
+    "noVersions": "バージョン履歴なし",
+    "close": "閉じる",
+    "select": "バージョンを選択して差分を表示"
   },
   "backlinks": {
     "title": "バックリンク",
@@ -240,7 +275,8 @@
     "openInTerminal": "ターミナルで開く",
     "delete": "フォルダを削除",
     "copyName": "フォルダ名をコピー",
-    "copyPath": "フォルダパスをコピー"
+    "copyPath": "フォルダパスをコピー",
+    "importHere": "ここに Markdown をインポート…"
   },
   "tabMenu": {
     "copyPath": "パスをコピー"
@@ -260,5 +296,22 @@
     "prevMatch": "前の一致",
     "nextMatch": "次の一致",
     "closeSearch": "検索を閉じる"
+  },
+  "toc": {
+    "title": "目次",
+    "empty": "見出しがありません"
+  },
+  "trash": {
+    "title": "ごみ箱",
+    "hint": "削除したノートを最大 50 件まで保管し、復元できます",
+    "empty": "空にする",
+    "emptyList": "ごみ箱は空です",
+    "restore": "復元",
+    "restored": "ノートを復元しました",
+    "restoreFailed": "復元に失敗しました",
+    "emptyConfirm": "ごみ箱を空にしますか？元に戻せません。",
+    "emptied": "ごみ箱を空にしました",
+    "emptyFailed": "ごみ箱を空にできませんでした",
+    "close": "閉じる"
   }
 }

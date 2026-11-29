@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNotesStore } from '../../stores/notes-store';
 
 interface TocItem {
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function TableOfContents({ onNavigate, onClose }: Props) {
+  const { t } = useTranslation();
   // 窄订阅：只关注 TOC 需要的字段
   const activeContent = useNotesStore((s) => s.activeContent);
   const activeTabPath = useNotesStore((s) => s.activeTabPath);
@@ -63,18 +65,19 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
   if (headings.length === 0) {
     return (
       <div
-        className="absolute right-0 top-0 w-64 h-full p-4 z-10"
+        className="app-floating absolute right-4 top-4 z-10 w-[220px] py-2"
         style={{
           backgroundColor: 'var(--bg-secondary)',
-          borderLeft: '1px solid var(--border)',
+          border: '0.5px solid var(--hairline)',
+          borderRadius: 'var(--radius-float)',
           boxShadow: 'var(--shadow-md)',
         }}
       >
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-semibold uppercase" style={{ color: 'var(--text-tertiary)' }}>Contents</span>
-          <button onClick={onClose} className="text-sm btn-hover-transition" style={{ color: 'var(--text-tertiary)' }}>&times;</button>
+        <div className="flex items-center justify-between px-3 pb-1">
+          <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.title')}</span>
+          <button onClick={onClose} className="mini-btn" aria-label={t('common.close', 'Close')} style={{ color: 'var(--text-tertiary)' }}>&times;</button>
         </div>
-        <p className="text-sm" style={{ color: 'var(--text-tertiary)' }}>No headings found</p>
+        <p className="px-3 py-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.empty')}</p>
       </div>
     );
   }
@@ -83,28 +86,29 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
 
   return (
     <div
-      className="absolute right-0 top-0 w-64 h-full z-10 flex flex-col"
+      className="app-floating absolute right-4 top-4 z-10 w-[220px] py-2 max-h-[60%] flex flex-col"
       style={{
         backgroundColor: 'var(--bg-secondary)',
-        borderLeft: '1px solid var(--border)',
+        border: '0.5px solid var(--hairline)',
+        borderRadius: 'var(--radius-float)',
         boxShadow: 'var(--shadow-md)',
       }}
     >
-      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
-        <span className="text-xs font-semibold uppercase" style={{ color: 'var(--text-tertiary)' }}>Contents</span>
-        <button onClick={onClose} className="text-sm btn-hover-transition" style={{ color: 'var(--text-tertiary)' }}>&times;</button>
+      <div className="flex items-center justify-between px-3 pb-1 flex-shrink-0">
+        <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.title')}</span>
+        <button onClick={onClose} className="mini-btn" aria-label={t('common.close', 'Close')} style={{ color: 'var(--text-tertiary)' }}>&times;</button>
       </div>
-      <div className="flex-1 overflow-y-auto py-2">
+      <div className="overflow-y-auto py-0.5">
         {headings.map((heading, i) => (
           <button
             key={i}
             onClick={() => onNavigate(heading.line)}
-            className="w-full text-left px-4 py-1 text-sm truncate btn-hover-transition"
+            className="w-full text-left px-3 py-1 text-[13px] truncate btn-hover-transition"
             style={{
-              paddingLeft: `${(heading.level - minLevel) * 16 + 16}px`,
-              color: 'var(--text-primary)',
+              paddingLeft: `${(heading.level - minLevel) * 12 + 12}px`,
+              color: 'var(--text-secondary)',
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--control-hover)'}
             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
             title={heading.text}
           >

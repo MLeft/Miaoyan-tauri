@@ -1,0 +1,1611 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>A · 几何 — MiaoYan</title>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  })();
+</script>
+<style>
+/* ============================================================
+   A · 几何 — 索引卡 / 折页
+   2–4 flat fields: paper, ink, brand green, annotation clay
+   Pure-CSS geometry only. No images.
+   ============================================================ */
+@font-face {
+  font-family: 'TsangerJinKai02';
+  src: url('assets/TsangerJinKai02-W04.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  --kai: 'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+  --ui: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  --paper: #F2EDE0;
+  --paper-2: #E9E3D3;
+  --sheet: #F9F6ED;
+  --tab-idle: #E2DBC9;
+  --ink: #191713;
+  --text: #232019;
+  --text-2: #5C5547;
+  --text-3: #6E6555;
+  --on-ink: #F1ECDE;
+  --line: #191713;
+  --line-soft: rgba(25, 23, 19, .15);
+  --accent: #1C5D33;
+  --accent-soft: #E1E7D6;
+  --accent-deep: #123F22;
+  --accent-field: #1C5D33;
+  --accent-field-fg: #F1ECDE;
+  --clay: #A9502C;
+  --clay-soft: #F0DED2;
+  --on-clay: #FBF5E9;
+  --on-accent: #FBF5E9;
+  --seam: #191713;
+
+  --spine-bg: #191713;
+  --spine-fg: #EDE6D5;
+  --spine-dim: rgba(237, 230, 213, .55);
+  --spine-on: #9BD3B2;
+
+  --sel-bg: #191713;
+  --sel-fg: #F1ECDE;
+  --sel-meta: #A7C4AE;
+
+  --shadow: rgba(25, 23, 19, .16);
+  --lib-w: 276px;
+  --edge-w: 0px;
+}
+
+[data-theme="dark"] {
+  --paper: #15181A;
+  --paper-2: #1A1E21;
+  --sheet: #20252A;
+  --tab-idle: #242A2E;
+  --ink: #E9E3D4;
+  --text: #E7E1D2;
+  --text-2: #B1A997;
+  --text-3: #8E8573;
+  --on-ink: #F4EFE2;
+  --line: #4C4B43;
+  --line-soft: rgba(233, 227, 212, .15);
+  --accent: #5CC79E;
+  --accent-soft: #1B2E25;
+  --accent-deep: #0E2317;
+  --accent-field: #1E4B34;
+  --accent-field-fg: #E7F3EA;
+  --clay: #D9885F;
+  --clay-soft: #33231B;
+  --on-clay: #1B1512;
+  --on-accent: #0F1412;
+  --seam: #07090A;
+
+  --spine-bg: #0B0D0E;
+  --spine-fg: #E9E3D4;
+  --spine-dim: rgba(233, 227, 212, .5);
+  --spine-on: #5CC79E;
+
+  --sel-bg: #E9E3D4;
+  --sel-fg: #14171A;
+  --sel-meta: #1C5D33;
+
+  --shadow: rgba(0, 0, 0, .45);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+button { font-family: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+code, .mono { font-family: var(--mono); }
+
+/* ---------------- shell ---------------- */
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  background: var(--paper);
+}
+
+/* ---------------- spine (window chrome + view tools) ---------------- */
+.spine {
+  background: var(--spine-bg);
+  color: var(--spine-fg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 5;
+}
+.lights {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+}
+.lights i {
+  width: 7px; height: 7px;
+  border: 1px solid var(--spine-dim);
+  border-radius: 50%;
+}
+.lights i:nth-child(3) { background: var(--spine-on); border-color: var(--spine-on); }
+
+.brand {
+  height: 54px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.mark {
+  position: relative;
+  width: 22px; height: 22px;
+  background: var(--spine-on);
+  overflow: hidden;
+}
+.mark i { position: absolute; background: var(--spine-bg); }
+.mark i:nth-child(1) { left: 11px; top: 0; width: 11px; height: 7px; }
+.mark i:nth-child(2) { left: 15px; top: 7px; width: 7px; height: 7px; }
+.mark i:nth-child(3) { left: 18px; top: 14px; width: 4px; height: 8px; }
+
+.tools-v {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+.toolbtn {
+  position: relative;
+  height: 54px;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--spine-dim);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.toolbtn .ico { display: block; width: 19px; height: 19px; }
+.toolbtn .lb {
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: .08em;
+  font-weight: 500;
+}
+.toolbtn:hover { color: var(--spine-fg); background: rgba(255, 255, 255, .06); }
+.toolbtn.active { background: var(--spine-fg); color: var(--spine-bg); }
+.toolbtn.on::before {
+  content: '';
+  position: absolute;
+  left: 15px; right: 15px; bottom: 4px;
+  height: 2px;
+  background: var(--spine-on);
+}
+.toolbtn.on { color: var(--spine-fg); }
+.toolbtn.active.on::before { background: var(--accent); }
+
+.spine-word {
+  margin-top: auto;
+  padding-bottom: 14px;
+  align-self: center;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font: 9px var(--mono);
+  letter-spacing: .34em;
+  color: rgba(237, 230, 213, .38);
+  white-space: nowrap;
+}
+.spine-foot {
+  flex: none;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  padding: 12px 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+.spine-foot span {
+  font: 9px var(--mono);
+  letter-spacing: .1em;
+  color: var(--spine-dim);
+}
+.spine-foot .dot { width: 6px; height: 6px; background: var(--spine-on); }
+
+/* ---------------- main / titlebar ---------------- */
+.main {
+  display: grid;
+  grid-template-rows: 46px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1.5px solid var(--line);
+  background: var(--paper);
+  min-width: 0;
+}
+.wtitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 13px;
+  letter-spacing: .01em;
+}
+.wtitle .sq { width: 6px; height: 6px; background: var(--accent); flex: none; }
+.wtitle b { font-weight: 600; color: var(--text); }
+.wtitle em { font-style: normal; font-weight: 400; color: var(--text-3); }
+
+.tools-h {
+  margin-left: auto;
+  display: flex;
+  align-items: stretch;
+  height: 30px;
+  border: 1.5px solid var(--line);
+  flex: none;
+}
+.toolh {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 0;
+  border-left: 1px solid var(--line-soft);
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .03em;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.toolh:first-child { border-left: 0; }
+.toolh svg { width: 14px; height: 14px; flex: none; }
+.toolh:hover { background: var(--accent-soft); color: var(--accent); }
+.toolh:active { transform: translateY(1px); }
+
+/* ---------------- workspace ---------------- */
+.workspace {
+  display: grid;
+  grid-template-columns: var(--lib-w) var(--edge-w) minmax(0, 1fr);
+  min-height: 0;
+  transition: grid-template-columns .36s cubic-bezier(.2, .7, .2, 1);
+}
+.app.collapsed { --lib-w: 0px; --edge-w: 22px; }
+
+.library {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: inset -1.5px 0 0 var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.lib-inner {
+  width: 276px;
+  height: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 15px 16px 0;
+  min-height: 0;
+}
+.lib-head {
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 11px;
+}
+.eyebrow {
+  font: 9.5px var(--mono);
+  letter-spacing: .16em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+.newbtn {
+  width: 24px; height: 24px;
+  border: 1.5px solid var(--line);
+  background: none;
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+}
+.newbtn::before, .newbtn::after {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  background: var(--line);
+  transform: translate(-50%, -50%);
+}
+.newbtn::before { width: 11px; height: 1.5px; }
+.newbtn::after { width: 1.5px; height: 11px; }
+.newbtn:hover { background: var(--line); }
+.newbtn:hover::before, .newbtn:hover::after { background: var(--paper); }
+
+.search {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--line);
+  background: var(--sheet);
+  margin-bottom: 13px;
+}
+.search svg { width: 13px; height: 13px; margin-left: 10px; color: var(--text-3); flex: none; }
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  padding: 0 8px;
+  font: 12px var(--ui);
+  color: var(--text);
+  letter-spacing: .02em;
+}
+.search input::placeholder { color: var(--text-3); }
+.search:focus-within { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+
+.tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+.group + .group { margin-top: 10px; }
+.sect {
+  height: 46px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 4px 0 2px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text);
+}
+.sect .no { font: 9.5px var(--mono); letter-spacing: .06em; color: var(--text-3); }
+.sect .nm { font-size: 13.5px; font-weight: 600; letter-spacing: .03em; }
+.sect .ct {
+  font: 10.5px var(--mono);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  padding-right: 2px;
+}
+.group:hover .sect:not(.open) { background: var(--paper-2); }
+.sect.open {
+  background: var(--accent-field);
+  border-top-color: var(--accent-field);
+  color: var(--accent-field-fg);
+  padding-left: 4px;
+}
+.sect.open .no { color: rgba(241, 236, 222, .58); }
+.sect.open .ct { color: rgba(241, 236, 222, .82); }
+
+.files {
+  background: var(--accent-soft);
+  padding: 3px 0;
+  border-bottom: 1.5px solid var(--accent);
+}
+.file {
+  width: 100%;
+  height: 38px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 0 26px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.file svg { width: 12px; height: 12px; color: var(--accent); display: block; }
+.file .fn { font-size: 13px; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .dt { font: 10.5px var(--mono); color: var(--text-3); letter-spacing: .02em; }
+.file:hover { background: rgba(25, 23, 19, .055); }
+.file.active { background: var(--sel-bg); color: var(--sel-fg); }
+.file.active svg { color: var(--sel-meta); }
+.file.active .dt { color: var(--sel-meta); }
+
+/* pure-CSS still life — the blank sheet */
+.lib-art {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 12px 0 12px;
+  overflow: hidden;
+}
+.still {
+  position: relative;
+  height: 202px;
+  margin: 0 2px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.seal {
+  position: absolute;
+  right: 0;
+  top: 10px;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: var(--clay);
+  transition: transform .5s cubic-bezier(.2, .7, .2, 1);
+}
+.sheetx {
+  position: absolute;
+  left: 26px;
+  top: 20px;
+  width: 98px;
+  height: 142px;
+  background: var(--sheet);
+  border: 1.5px solid var(--line);
+  transition: transform .5s cubic-bezier(.2, .7, .2, 1);
+}
+.sheetx.sa {
+  background: var(--paper-2);
+  border-color: var(--line-soft);
+  transform: rotate(-9deg) translate(-16px, 6px);
+}
+.sheetx.sb { transform: rotate(-4deg) translate(-5px, 2px); }
+.sheetx.sc { transform: rotate(2deg) translate(12px, 8px); }
+.sheetx.sc::before {
+  content: '';
+  position: absolute;
+  left: 11px; top: 12px;
+  width: 24px; height: 3px;
+  background: var(--accent);
+}
+.sheetx.sc::after {
+  content: '';
+  position: absolute;
+  left: 11px; right: 12px; top: 30px; bottom: 38px;
+  background: repeating-linear-gradient(to bottom, var(--line-soft) 0 1px, transparent 1px 8px);
+}
+.stamp {
+  position: absolute;
+  right: 12px; bottom: 12px;
+  width: 10px; height: 10px;
+  background: var(--clay);
+}
+.pencil {
+  position: absolute;
+  right: 38px;
+  bottom: 6px;
+  width: 7px;
+  height: 94px;
+  background: var(--text);
+  transform: rotate(-38deg);
+  transform-origin: 50% 100%;
+  transition: transform .5s cubic-bezier(.2, .7, .2, 1);
+}
+.pencil::before {
+  content: '';
+  position: absolute;
+  left: 0; top: -10px;
+  width: 7px; height: 10px;
+  background: var(--clay);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.pencil::after {
+  content: '';
+  position: absolute;
+  left: 0; bottom: -7px;
+  width: 7px; height: 7px;
+  background: var(--sheet);
+  border: 1.5px solid var(--text);
+}
+.lib-art:hover .sheetx.sa { transform: rotate(-13deg) translate(-20px, 8px); }
+.lib-art:hover .sheetx.sb { transform: rotate(-6deg) translate(-8px, 2px); }
+.lib-art:hover .sheetx.sc { transform: rotate(5deg) translate(12px, 9px); }
+.lib-art:hover .seal { transform: translate(2px, -2px); }
+.lib-art:hover .pencil { transform: rotate(-34deg); }
+
+.art-cap {
+  margin: 8px 2px 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.art-cap .mono { font: 8.5px var(--mono); letter-spacing: .14em; color: var(--text-3); }
+.art-cap .kai { font: 12.5px/1.4 var(--kai); color: var(--text-2); letter-spacing: .02em; }
+
+/* ---------------- fore-edge (collapsed library) ---------------- */
+.foreedge {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--paper-2);
+  border: 0;
+  border-right: 1.5px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  cursor: pointer;
+  font-family: var(--ui);
+  transition: background-color .18s ease;
+}
+.app:not(.collapsed) .foreedge { border-right-color: transparent; }
+.fe-chev {
+  width: 5px; height: 5px;
+  border-top: 1.5px solid var(--text-2);
+  border-right: 1.5px solid var(--text-2);
+  transform: rotate(45deg);
+  flex: none;
+}
+.fe-lab {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font: 11.5px/1 var(--ui);
+  letter-spacing: .2em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.fe-count { font: 9.5px var(--mono); color: var(--text-3); }
+.foreedge:hover { background: var(--accent-soft); }
+.foreedge:hover .fe-chev { border-color: var(--accent); }
+.foreedge:hover .fe-lab { color: var(--accent); }
+
+/* ---------------- document area ---------------- */
+.docarea {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  container-type: inline-size;
+  container-name: doc;
+  background: var(--paper);
+}
+
+.tabs {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 0 14px;
+  background: var(--paper);
+  z-index: 2;
+  min-width: 0;
+}
+.tabs::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: var(--line);
+  z-index: 0;
+}
+.tab {
+  position: relative;
+  z-index: 1;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  background: var(--tab-idle);
+  color: var(--text-2);
+  font: 600 12.5px/1 var(--ui);
+  letter-spacing: .02em;
+  cursor: pointer;
+  white-space: nowrap;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, calc(100% - 12px) 6px, 100% 6px, 100% 100%, 0 100%);
+  transition: height .22s cubic-bezier(.2, .7, .2, 1), background-color .18s ease, color .18s ease, clip-path .22s ease;
+}
+.tab:hover { background: var(--accent-soft); color: var(--accent); }
+.tab.active {
+  height: 38px;
+  margin-bottom: -2px;
+  background: var(--sel-bg);
+  color: var(--sel-fg);
+  padding-right: 26px;
+  clip-path: polygon(0 0, calc(100% - 17px) 0, calc(100% - 17px) 9px, 100% 9px, 100% 100%, 0 100%);
+}
+.tab .dirty {
+  width: 6px; height: 6px;
+  background: var(--clay);
+  flex: none;
+}
+.tab.active:hover { background: var(--sel-bg); color: var(--sel-fg); }
+.tabs-meta {
+  margin-left: auto;
+  align-self: flex-end;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 11px var(--mono);
+  letter-spacing: .04em;
+  color: var(--clay);
+  white-space: nowrap;
+  flex: none;
+}
+.tabs-meta .sq { width: 5px; height: 5px; background: var(--clay); }
+
+/* split with folded seam */
+.split {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  background: var(--seam);
+  position: relative;
+}
+.editor {
+  flex: 1 1 44%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper-2);
+  display: flex;
+  flex-direction: column;
+  clip-path: polygon(0 0, 100% 0, 100% 16.66%, calc(100% - 14px) 16.66%, calc(100% - 14px) 33.33%, 100% 33.33%, 100% 49.99%, calc(100% - 14px) 49.99%, calc(100% - 14px) 66.66%, 100% 66.66%, 100% 83.33%, calc(100% - 14px) 83.33%, calc(100% - 14px) 100%, 0 100%);
+  transition: clip-path .46s cubic-bezier(.2, .7, .2, 1);
+}
+.fold {
+  flex: 0 0 14px;
+  transition: flex-basis .36s cubic-bezier(.2, .7, .2, 1);
+}
+.preview {
+  flex: 1 1 56%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sheet);
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  scrollbar-width: thin;
+}
+.margin {
+  flex: 0 0 226px;
+  min-width: 0;
+  display: flex;
+  background: var(--paper);
+  border-left: 1.5px solid var(--line);
+  transition: flex-basis .34s cubic-bezier(.2, .7, .2, 1);
+  overflow: hidden;
+}
+
+.app.collapsed .editor {
+  clip-path: polygon(0 0, 100% 0, 100% 16.66%, 100% 16.66%, 100% 33.33%, 100% 33.33%, 100% 49.99%, 100% 49.99%, 100% 66.66%, 100% 66.66%, 100% 83.33%, 100% 83.33%, 100% 100%, 0 100%);
+}
+.app.collapsed .fold { flex-basis: 2px; }
+
+/* preview-only mode: a page centered on the desk */
+.docarea.preview-only .editor,
+.docarea.preview-only .fold { display: none; }
+.docarea.preview-only .preview {
+  flex: 1 1 100%;
+  background: var(--paper-2);
+  padding: 24px 24px 32px;
+  justify-content: center;
+  align-items: flex-start;
+}
+.docarea.preview-only .sheet {
+  background: var(--sheet);
+  border: 1.5px solid var(--line);
+  box-shadow: 9px 9px 0 var(--shadow);
+  width: 100%;
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+/* ---------------- editor ---------------- */
+.edit-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 0 16px;
+  scrollbar-width: thin;
+}
+.cl {
+  display: flex;
+  align-items: flex-start;
+  min-height: 22px;
+  position: relative;
+}
+.cl .no {
+  width: 42px;
+  flex: none;
+  text-align: right;
+  padding-right: 12px;
+  font: 9.5px/22px var(--mono);
+  color: var(--text-3);
+  opacity: .72;
+  font-variant-numeric: tabular-nums;
+}
+.cl .src {
+  flex: 1;
+  min-width: 0;
+  padding: 0 34px 0 12px;
+  border-left: 1px solid var(--line-soft);
+  font: 13px/22px var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cl.cur { background: rgba(28, 93, 51, .085); }
+.cl.cur .no { color: var(--accent); opacity: 1; }
+.cl.cur .src { box-shadow: inset 2px 0 0 var(--accent); }
+[data-theme="dark"] .cl.cur { background: rgba(92, 199, 158, .1); }
+.tok-h { color: var(--accent); }
+.tok-h b { color: var(--text); font-weight: 700; }
+.tok-q, .tok-n { color: var(--clay); }
+.tok-c { color: var(--accent); background: var(--accent-soft); padding: 0 2px; }
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 14px;
+  background: var(--accent);
+  vertical-align: -2px;
+  margin-left: 1px;
+  animation: blink 1.15s steps(1) infinite;
+}
+@keyframes blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.edit-foot {
+  flex: none;
+  height: 30px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 34px 0 54px;
+  font: 9px var(--mono);
+  letter-spacing: .12em;
+  color: var(--text-3);
+}
+
+/* ---------------- preview sheet ---------------- */
+.sheet {
+  padding: 32px 32px 44px 38px;
+  max-width: 620px;
+}
+.dateline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 9.5px var(--mono);
+  letter-spacing: .12em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.dateline .sq { width: 6px; height: 6px; background: var(--accent); flex: none; }
+.dateline .rule { flex: 1; height: 1px; background: var(--line-soft); }
+.dateline .file { font: 9.5px var(--mono); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+
+.preview h1 {
+  font-family: var(--kai);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.3;
+  letter-spacing: .015em;
+  color: var(--text);
+  margin: 16px 0 4px;
+}
+.preview p {
+  font-family: var(--kai);
+  font-size: 15px;
+  line-height: 1.98;
+  letter-spacing: .012em;
+  color: var(--text);
+  margin: 0 0 15px;
+}
+.preview code {
+  font: 11.5px var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  padding: 0 4px;
+}
+.preview .has-note { position: relative; }
+.preview .mk {
+  position: absolute;
+  left: -29px;
+  top: 4px;
+  width: 17px;
+  height: 17px;
+  background: var(--clay);
+  color: var(--on-clay);
+  font: 700 9.5px/17px var(--mono);
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.preview blockquote {
+  margin: 16px 0 20px;
+  padding: 11px 0 2px 17px;
+  border-left: 2px solid var(--line);
+  border-top: 2px solid var(--line);
+  transition: background-color .2s ease, border-color .2s ease;
+}
+.preview blockquote p {
+  font-size: 16px;
+  line-height: 1.75;
+  margin: 0;
+  color: var(--text);
+}
+.preview blockquote .mk { top: 12px; }
+
+.preview ol {
+  list-style: none;
+  margin: 6px 0 18px;
+  padding: 0;
+  border-top: 1px solid var(--line-soft);
+}
+.preview ol li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-family: var(--kai);
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.preview ol li .n {
+  font: 9.5px var(--mono);
+  color: var(--accent);
+  letter-spacing: .04em;
+  padding-top: 5px;
+}
+.preview .tasks {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.preview .tasks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-family: var(--kai);
+  font-size: 14.5px;
+  line-height: 1.8;
+  padding: 4px 0;
+  color: var(--text);
+}
+.cb {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 6px;
+  border: 1.5px solid var(--line);
+  position: relative;
+}
+.tasks .done { color: var(--text-3); text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--text-3); }
+.tasks .done .cb { background: var(--accent); border-color: var(--accent); }
+.tasks .done .cb::after {
+  content: '';
+  position: absolute;
+  left: 3px; top: 0px;
+  width: 5px; height: 8px;
+  border-right: 1.5px solid var(--on-accent);
+  border-bottom: 1.5px solid var(--on-accent);
+  transform: rotate(42deg);
+}
+.preview .closing {
+  margin: 22px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  text-align: right;
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--text-2);
+  letter-spacing: .02em;
+}
+.preview .target {
+  background: var(--clay-soft);
+  box-shadow: inset 3px 0 0 var(--clay);
+  transition: background-color .2s ease;
+}
+.preview p.target { padding-left: 10px; margin-left: -10px; }
+.preview blockquote.target { border-color: var(--clay); background: var(--clay-soft); }
+.preview ol.target, .preview ul.target { background: var(--clay-soft); }
+
+/* wide recomposition: the sheet becomes a page on the desk */
+@container doc (min-width: 1180px) {
+  .preview {
+    background: var(--paper-2);
+    padding: 24px 22px 30px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .sheet {
+    background: var(--sheet);
+    border: 1.5px solid var(--line);
+    box-shadow: 9px 9px 0 var(--shadow);
+    max-width: 700px;
+    width: 100%;
+    padding: 40px 56px 56px 54px;
+  }
+  .preview h1 { font-size: 38px; margin-top: 20px; }
+  .preview .mk { left: -36px; }
+  .preview blockquote { margin-left: -14px; }
+}
+
+/* ---------------- margin rail ---------------- */
+.mhandle {
+  flex: 0 0 24px;
+  width: 24px;
+  border: 0;
+  border-right: 1px solid var(--line-soft);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 13px 0 12px;
+  gap: 10px;
+  cursor: pointer;
+}
+.mhandle .chev {
+  width: 6px; height: 6px;
+  border-top: 1.5px solid var(--text-2);
+  border-right: 1.5px solid var(--text-2);
+  transform: rotate(-135deg);
+  transition: transform .3s ease;
+  flex: none;
+}
+.mhandle .vh {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font: 11.5px/1 var(--ui);
+  letter-spacing: .24em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.mhandle .count {
+  width: 16px; height: 16px;
+  background: var(--clay);
+  color: var(--on-clay);
+  font: 700 8.5px/16px var(--mono);
+  text-align: center;
+  flex: none;
+}
+.mhandle:hover { background: var(--paper-2); }
+.mhandle:hover .vh { color: var(--accent); }
+
+.margin-body {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 13px 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  opacity: 1;
+  transition: opacity .2s ease;
+}
+.app.margin-off .margin { flex-basis: 24px; }
+.app.margin-off .margin-body { opacity: 0; pointer-events: none; overflow: hidden; }
+.app.margin-off .mhandle .chev { transform: rotate(45deg); }
+
+.margin-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--line);
+  margin-bottom: 2px;
+}
+.margin-head .mono { font: 9px var(--mono); letter-spacing: .16em; color: var(--text-3); }
+.margin-head .num { font: 9.5px var(--mono); color: var(--clay); }
+
+.note {
+  padding: 11px 2px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  cursor: pointer;
+  transition: background-color .18s ease;
+}
+.note .top { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.note .no {
+  width: 19px; height: 19px;
+  background: var(--clay);
+  color: var(--on-clay);
+  font: 700 9px/19px var(--mono);
+  text-align: center;
+  flex: none;
+}
+.note .where { font: 9px var(--mono); letter-spacing: .1em; color: var(--text-3); }
+.note p {
+  margin: 0;
+  font: 13.5px/1.82 var(--kai);
+  color: var(--text);
+  letter-spacing: .01em;
+}
+.note:hover { background: var(--clay-soft); }
+.note.on { background: var(--clay-soft); box-shadow: inset 3px 0 0 var(--clay); }
+.margin-foot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 9px var(--mono);
+  letter-spacing: .12em;
+  color: var(--text-3);
+}
+.margin-foot .sq { width: 5px; height: 5px; background: var(--accent); }
+
+/* ---------------- TOC popover ---------------- */
+.toc {
+  position: fixed;
+  left: 66px;
+  top: 262px;
+  width: 268px;
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  box-shadow: 6px 6px 0 var(--shadow);
+  z-index: 40;
+  display: none;
+}
+.toc.open { display: block; }
+.toc-head {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1.5px solid var(--line);
+}
+.toc-head .x {
+  width: 22px; height: 22px;
+  border: 0;
+  background: none;
+  font: 16px/1 var(--ui);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.toc-head .x:hover { color: var(--accent); }
+.toc-body { padding: 12px 12px 10px; }
+.toc-h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.toc-h1 .sq { width: 8px; height: 8px; background: var(--accent); flex: none; }
+.toc-h1 .t { font: 15px var(--kai); color: var(--text); flex: 1; }
+.toc-h1 .tag { font: 8.5px var(--mono); letter-spacing: .08em; color: var(--text-3); }
+.toc-label { font: 8.5px var(--mono); letter-spacing: .16em; color: var(--text-3); padding: 11px 0 3px; }
+.toc-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.toc-row .ln { font: 9px var(--mono); color: var(--text-3); width: 22px; flex: none; }
+.toc-row .tt { font: 12px var(--ui); letter-spacing: .03em; }
+.toc-row:hover { color: var(--accent); }
+.toc-row:hover .ln { color: var(--accent); }
+.toc-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line-soft);
+  font: 9px var(--mono);
+  letter-spacing: .1em;
+  color: var(--text-3);
+}
+.toc-foot .sq { width: 5px; height: 5px; background: var(--clay); }
+
+/* ---------------- demo capsule ---------------- */
+.demo {
+  position: fixed;
+  right: 13px;
+  bottom: 11px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-soft);
+  background: var(--paper);
+  opacity: .8;
+  transition: opacity .18s ease;
+}
+.demo:hover { opacity: 1; }
+.demo .lab {
+  font: 8px var(--mono);
+  letter-spacing: .16em;
+  color: var(--text-3);
+  padding: 0 7px;
+}
+.demo button {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-left: 1px solid var(--line-soft);
+  background: none;
+  font: 11px var(--ui);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.demo button:hover { color: var(--accent); }
+.demo button[aria-pressed="true"] { background: var(--sel-bg); color: var(--sel-fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============ spine: window chrome + view tools ============ -->
+  <aside class="spine" aria-label="窗口">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="brand" aria-hidden="true">
+      <div class="mark"><i></i><i></i><i></i></div>
+    </div>
+
+    <nav class="tools-v" aria-label="视图工具栏">
+      <button class="toolbtn on" id="btnSidebar" type="button" title="切换侧栏" aria-pressed="true">
+        <svg class="ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M6.835 4c-.451.004-.82.012-1.137.038-.386.032-.659.085-.876.162l-.2.086c-.44.224-.807.564-1.063.982l-.103.184c-.126.247-.206.562-.248 1.076-.043.523-.043 1.19-.043 2.135v2.664c0 .944 0 1.612.043 2.135.042.515.122.829.248 1.076l.103.184c.256.418.624.758 1.063.982l.2.086c.217.077.49.13.876.162.316.026.685.034 1.136.038zm11.33 7.327c0 .922 0 1.654-.048 2.243-.043.522-.125.977-.305 1.395l-.082.177a4 4 0 0 1-1.473 1.593l-.276.155c-.465.237-.974.338-1.57.387-.59.048-1.322.048-2.244.048H7.833c-.922 0-1.654 0-2.243-.048-.522-.042-.977-.126-1.395-.305l-.176-.082a4 4 0 0 1-1.594-1.473l-.154-.275c-.238-.466-.34-.975-.388-1.572-.048-.589-.048-1.32-.048-2.243V8.663c0-.922 0-1.654.048-2.243.049-.597.15-1.106.388-1.571l.154-.276a4 4 0 0 1 1.594-1.472l.176-.083c.418-.18.873-.263 1.395-.305.589-.048 1.32-.048 2.243-.048h4.334c.922 0 1.654 0 2.243.048.597.049 1.106.15 1.571.388l.276.154a4 4 0 0 1 1.473 1.594l.082.176c.18.418.262.873.305 1.395.048.589.048 1.32.048 2.243zm-10 4.668h4.002c.944 0 1.612 0 2.135-.043.514-.042.829-.122 1.076-.248l.184-.103c.418-.256.758-.624.982-1.063l.086-.2c.077-.217.13-.49.162-.876.043-.523.043-1.19.043-2.135V8.663c0-.944 0-1.612-.043-2.135-.032-.386-.085-.659-.162-.876l-.086-.2a2.67 2.67 0 0 0-.982-1.063l-.184-.103c-.247-.126-.562-.206-1.076-.248-.523-.043-1.19-.043-2.135-.043H8.164L8.165 4z"/>
+        </svg>
+        <span class="lb">侧栏</span>
+      </button>
+      <button class="toolbtn active" id="btnSplit" type="button" title="分栏视图" aria-pressed="true">
+        <svg class="ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M8.502 17.5v-1.002H6.5c-.69 0-1.246 0-1.696-.036-.401-.033-.762-.098-1.098-.242l-.143-.067a3.17 3.17 0 0 1-1.261-1.165l-.122-.217c-.192-.377-.271-.784-.309-1.242-.037-.45-.036-1.007-.036-1.696V8.167c0-.689 0-1.246.036-1.696.038-.458.117-.865.309-1.242l.122-.217c.304-.496.74-.9 1.261-1.165l.143-.067c.336-.144.697-.21 1.098-.242.45-.037 1.007-.036 1.696-.036h2.002V2.5a.665.665 0 0 1 1.33 0v15a.665.665 0 0 1-1.33 0m8.333-5.667V8.167c0-.71 0-1.204-.032-1.588a2.4 2.4 0 0 0-.112-.615l-.056-.13a1.84 1.84 0 0 0-.676-.731l-.126-.072c-.158-.08-.37-.137-.745-.168-.384-.031-.877-.031-1.588-.031h-1a.665.665 0 0 1 0-1.33h1c.69 0 1.246 0 1.696.036.458.038.864.117 1.24.309l.22.122c.495.304.899.74 1.164 1.26l.067.143c.144.337.21.698.242 1.099.037.45.036 1.007.036 1.696v3.666c0 .689 0 1.246-.036 1.696-.033.401-.098.762-.242 1.099l-.067.143c-.265.52-.67.956-1.165 1.26l-.219.122c-.376.192-.782.271-1.24.309-.45.037-1.007.036-1.696.036h-1a.665.665 0 1 1 0-1.33h1c.711 0 1.204 0 1.588-.031.376-.031.587-.088.745-.168l.126-.071c.288-.177.522-.43.676-.732l.056-.13a2.4 2.4 0 0 0 .112-.615c.031-.384.032-.877.032-1.588m-13.67 0c0 .71.001 1.204.032 1.588.03.376.088.587.168.745l.07.127c.177.287.43.522.732.676l.13.055c.144.052.333.09.615.113.384.031.877.031 1.588.031h2.002V4.832H6.5c-.711 0-1.204 0-1.588.031a2.4 2.4 0 0 0-.615.113l-.13.055a1.84 1.84 0 0 0-.731.676l-.07.127c-.081.158-.138.37-.169.745-.031.384-.032.877-.032 1.588z"/>
+        </svg>
+        <span class="lb">分栏</span>
+      </button>
+      <button class="toolbtn" id="btnPreview" type="button" title="仅预览" aria-pressed="false">
+        <svg class="ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M10 2.335c2.612 0 4.664 1.282 6.147 2.733 1.48 1.45 2.443 3.113 2.898 4.003l.098.225c.168.455.168.953 0 1.408l-.098.225c-.455.89-1.418 2.553-2.898 4.003-1.483 1.451-3.535 2.733-6.147 2.733s-4.665-1.282-6.147-2.733c-1.296-1.268-2.194-2.7-2.704-3.635l-.194-.368c-.3-.586-.3-1.272 0-1.858l.194-.368c.51-.935 1.408-2.367 2.704-3.635C5.335 3.617 7.388 2.335 10 2.335m0 1.33c-2.146 0-3.882 1.047-5.217 2.354C3.613 7.163 2.79 8.473 2.32 9.336l-.18.34a.7.7 0 0 0 0 .647l.18.341c.47.863 1.295 2.173 2.464 3.317 1.335 1.307 3.071 2.354 5.217 2.354s3.882-1.047 5.217-2.354c1.336-1.308 2.221-2.831 2.643-3.658l.035-.078c.059-.16.059-.33 0-.49l-.035-.078c-.422-.827-1.307-2.35-2.643-3.658S12.146 3.665 10 3.665M12.252 10a2.252 2.252 0 1 0-4.504 0 2.252 2.252 0 0 0 4.504 0m1.33 0a3.582 3.582 0 1 1-7.164 0 3.582 3.582 0 0 1 7.163 0"/>
+        </svg>
+        <span class="lb">预览</span>
+      </button>
+      <button class="toolbtn" id="btnToc" type="button" title="目录" aria-expanded="false">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+          <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+        </svg>
+        <span class="lb">目录</span>
+      </button>
+    </nav>
+
+    <div class="spine-word" aria-hidden="true">MIAOYAN · 妙言</div>
+    <div class="spine-foot" aria-hidden="true">
+      <span>MD</span>
+      <span>UTF-8</span>
+      <span class="dot"></span>
+    </div>
+  </aside>
+
+  <!-- ============ main ============ -->
+  <div class="main">
+    <header class="titlebar">
+      <div class="wtitle" title="在噪音里写作 — MiaoYan">
+        <span class="sq" aria-hidden="true"></span>
+        <b>在噪音里写作</b><em>— MiaoYan</em>
+      </div>
+      <div class="tools-h" role="toolbar" aria-label="文档工具栏">
+        <button class="toolh" type="button" title="排版">
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M15.668 3.516A2.33 2.33 0 0 1 18 5.848v8.333a2.333 2.333 0 0 1-2.332 2.332h-.833a.666.666 0 0 1 0-1.33h.833c.553 0 1.002-.45 1.002-1.002V5.848c0-.554-.449-1.002-1.002-1.002h-.833a.665.665 0 0 1 0-1.33zM5.299 3.516a.665.665 0 0 1 0 1.302l-.134.014h-.833c-.553 0-1.002.449-1.002 1.002v8.333c0 .553.449 1.002 1.002 1.002h.833l.134.014a.665.665 0 0 1 0 1.302l-.134.014h-.833A2.333 2.333 0 0 1 2 14.167V5.834a2.33 2.33 0 0 1 2.332-2.332h.833zM7.083 9.752c.367 0 .665.298.665.665V12a.665.665 0 0 1-1.33 0v-1.583c0-.367.298-.665.665-.665M10 7.335c.367 0 .665.298.665.665v4a.665.665 0 0 1-1.33 0V8c0-.367.298-.665.665-.665M12.916 8.918c.367 0 .665.298.665.665V12a.665.665 0 0 1-1.33 0V9.583c0-.367.298-.665.665-.665"/></svg>
+          <span>排版</span>
+        </button>
+        <button class="toolh" type="button" title="演示">
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M13.998 9.088v1.823l3.254 2.366V6.722zm4.584 4.268c0 .988-1.052 1.586-1.886 1.145l-.163-.102-2.545-1.85q-.006.306-.026.564c-.033.4-.098.762-.242 1.098l-.067.143c-.265.52-.669.957-1.165 1.26l-.217.123c-.377.192-.784.27-1.242.308-.45.037-1.007.036-1.696.036H6.5c-.69 0-1.246.001-1.696-.036-.401-.033-.762-.098-1.098-.242l-.143-.066a3.17 3.17 0 0 1-1.261-1.165l-.122-.218c-.192-.377-.271-.783-.309-1.241-.037-.45-.036-1.008-.036-1.697V8.583c0-.689 0-1.246.036-1.696.038-.458.117-.864.309-1.24l.122-.219c.304-.496.74-.9 1.261-1.165l.143-.066c.336-.145.697-.21 1.098-.243.45-.036 1.007-.036 1.696-.036h2.833c.689 0 1.246 0 1.696.036.458.038.865.117 1.242.309l.217.122c.496.304.9.74 1.165 1.262l.067.142c.144.337.21.697.242 1.098q.02.258.026.564l2.545-1.85.163-.103c.834-.44 1.886.158 1.886 1.146zm-15.417-1.94c0 .711.001 1.205.032 1.588.03.376.088.587.168.745l.07.127c.177.288.43.522.732.676l.13.056c.144.051.333.089.615.112.384.031.877.031 1.588.031h2.833c.71 0 1.204 0 1.588-.03.375-.032.587-.088.745-.169l.127-.071c.287-.176.522-.43.676-.732l.055-.13c.052-.143.09-.333.113-.615.031-.383.031-.877.031-1.588V8.583c0-.71 0-1.204-.031-1.588a2.4 2.4 0 0 0-.113-.615l-.055-.13a1.84 1.84 0 0 0-.676-.731l-.127-.07c-.158-.08-.37-.138-.745-.168-.384-.032-.877-.033-1.588-.033H6.5c-.711 0-1.204.001-1.588.033-.282.023-.471.06-.615.11l-.13.058a1.84 1.84 0 0 0-.731.675l-.07.126c-.081.158-.138.37-.169.745-.031.384-.032.877-.032 1.588z"/></svg>
+          <span>演示</span>
+        </button>
+        <button class="toolh" type="button" title="导出">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>导出</span>
+        </button>
+        <button class="toolh" type="button" title="设置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- ============ library ============ -->
+      <aside class="library" id="library" aria-label="文件库">
+        <div class="lib-inner">
+          <div class="lib-head">
+            <span class="eyebrow">文件库 / LIBRARY</span>
+            <button class="newbtn" type="button" title="新建笔记" aria-label="新建笔记"></button>
+          </div>
+
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="search" type="text" placeholder="搜索笔记…" autocomplete="off" aria-label="搜索笔记">
+          </div>
+
+          <div class="tree" id="tree">
+            <div class="group" data-name="收件箱">
+              <div class="sect"><span class="no">01</span><span class="nm">收件箱</span><span class="ct">12</span></div>
+            </div>
+            <div class="group" data-name="日记">
+              <div class="sect"><span class="no">02</span><span class="nm">日记</span><span class="ct">28</span></div>
+            </div>
+            <div class="group" data-name="写作">
+              <div class="sect open"><span class="no">03</span><span class="nm">写作</span><span class="ct">09</span></div>
+              <div class="files">
+                <button class="file active" type="button" data-name="在噪音里写作">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15v-6l3 3.5L12 8.5v6"/><path d="M17 9v4.5"/><path d="M15 12l2 2 2-2"/>
+                  </svg>
+                  <span class="fn">在噪音里写作</span><span class="dt">11-29</span>
+                </button>
+                <button class="file" type="button" data-name="慢是一种方法">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15v-6l3 3.5L12 8.5v6"/><path d="M17 9v4.5"/><path d="M15 12l2 2 2-2"/>
+                  </svg>
+                  <span class="fn">慢是一种方法</span><span class="dt">11-24</span>
+                </button>
+                <button class="file" type="button" data-name="十一月读稿">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15v-6l3 3.5L12 8.5v6"/><path d="M17 9v4.5"/><path d="M15 12l2 2 2-2"/>
+                  </svg>
+                  <span class="fn">十一月读稿</span><span class="dt">11-18</span>
+                </button>
+              </div>
+            </div>
+            <div class="group" data-name="项目">
+              <div class="sect"><span class="no">04</span><span class="nm">项目</span><span class="ct">16</span></div>
+            </div>
+            <div class="group" data-name="阅读">
+              <div class="sect"><span class="no">05</span><span class="nm">阅读</span><span class="ct">34</span></div>
+            </div>
+            <div class="group" data-name="归档">
+              <div class="sect"><span class="no">06</span><span class="nm">归档</span><span class="ct">61</span></div>
+            </div>
+            <p class="mono" id="noResult" hidden style="font-size:10.5px;color:var(--text-3);padding:14px 2px;letter-spacing:.06em;">没有匹配的笔记</p>
+          </div>
+
+          <!-- signature: pure-CSS still life -->
+          <div class="lib-art" aria-label="空白页插画">
+            <div class="still" aria-hidden="true">
+              <div class="seal"></div>
+              <div class="sheetx sa"></div>
+              <div class="sheetx sb"></div>
+              <div class="sheetx sc"><span class="stamp"></span></div>
+              <div class="pencil"></div>
+            </div>
+            <div class="art-cap">
+              <span class="mono">BLANK SHEET</span>
+              <span class="kai">留白不是没有内容。</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- fore-edge when library folds away -->
+      <button class="foreedge" id="foreedge" type="button" title="展开文件库" aria-label="展开文件库">
+        <span class="fe-chev" aria-hidden="true"></span>
+        <span class="fe-lab">文件库</span>
+        <span class="fe-count">6</span>
+      </button>
+
+      <!-- ============ document ============ -->
+      <section class="docarea" id="docarea" aria-label="文档">
+        <div class="tabs" role="tablist" aria-label="打开的笔记">
+          <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="0">在噪音里写作<i class="dirty" title="未保存"></i></button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-tab="1">周记 · 11 月</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-tab="2">《白》摘录</button>
+          <div class="tabs-meta" id="tabsMeta"><span class="sq"></span>未保存 · 11-29</div>
+        </div>
+
+        <div class="split">
+          <!-- editor -->
+          <div class="editor" id="editorPane">
+            <div class="edit-scroll">
+              <div class="cl"><span class="no">01</span><code class="src"><span class="tok-h">#</span> <b>在噪音里写作</b></code></div>
+              <div class="cl"><span class="no">02</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">03</span><code class="src"><span class="tok-q">&gt;</span> 写作不是把想法倒出来，而是把它想清楚。</code></div>
+              <div class="cl"><span class="no">04</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">05</span><code class="src">每天早晨，我先写下三行不想写的东西。它们通常很糟，但手已经热了。</code></div>
+              <div class="cl"><span class="no">06</span><code class="src"> </code></div>
+              <div class="cl cur"><span class="no">07</span><code class="src">接下来只做一件事：把窗口变成只有文字的地方。关掉通知，收起侧栏，让 <span class="tok-c">`⌘\`</span> 在编辑与预览之间切换。<span class="caret" aria-hidden="true"></span></code></div>
+              <div class="cl"><span class="no">08</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">09</span><code class="src">今天要写完的三件事：</code></div>
+              <div class="cl"><span class="no">10</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">11</span><code class="src"><span class="tok-n">1.</span> 把「慢」写成一种方法，而不是姿态</code></div>
+              <div class="cl"><span class="no">12</span><code class="src"><span class="tok-n">2.</span> 删掉昨天多写的三百字</code></div>
+              <div class="cl"><span class="no">13</span><code class="src"><span class="tok-n">3.</span> 给批注里的两个问题找到答案</code></div>
+              <div class="cl"><span class="no">14</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">15</span><code class="src"><span class="tok-n">- [x]</span> 关掉通知</code></div>
+              <div class="cl"><span class="no">16</span><code class="src"><span class="tok-n">- [ ]</span> 重写第二段</code></div>
+              <div class="cl"><span class="no">17</span><code class="src"> </code></div>
+              <div class="cl"><span class="no">18</span><code class="src">——留白不是没有内容，是让内容呼吸。</code></div>
+            </div>
+            <div class="edit-foot"><span>MARKDOWN</span><span>UTF-8 · 18 行</span></div>
+          </div>
+
+          <div class="fold" aria-hidden="true"></div>
+
+          <!-- preview -->
+          <div class="preview" id="previewPane">
+            <article class="sheet">
+              <div class="dateline">
+                <span class="sq"></span><span>11-29</span>
+                <span class="rule"></span>
+                <span class="file">在噪音里写作.md</span>
+              </div>
+              <h1 id="h1">在噪音里写作</h1>
+
+              <blockquote class="has-note" id="q-block">
+                <span class="mk" aria-hidden="true">2</span>
+                <p>写作不是把想法倒出来，而是把它想清楚。</p>
+              </blockquote>
+
+              <p>每天早晨，我先写下三行不想写的东西。它们通常很糟，但手已经热了。</p>
+
+              <p class="has-note" id="p-target"><span class="mk" aria-hidden="true">1</span>接下来只做一件事：把窗口变成只有文字的地方。关掉通知，收起侧栏，让 <code>⌘\</code> 在编辑与预览之间切换。</p>
+
+              <p>今天要写完的三件事：</p>
+
+              <ol id="list-block">
+                <li><span class="n">01</span><span>把「慢」写成一种方法，而不是姿态</span></li>
+                <li><span class="n">02</span><span>删掉昨天多写的三百字</span></li>
+                <li><span class="n">03</span><span>给批注里的两个问题找到答案</span></li>
+              </ol>
+
+              <ul class="tasks" id="task-block">
+                <li class="done"><span class="cb" aria-hidden="true"></span><span>关掉通知</span></li>
+                <li><span class="cb" aria-hidden="true"></span><span>重写第二段</span></li>
+              </ul>
+
+              <p class="closing">——留白不是没有内容，是让内容呼吸。</p>
+            </article>
+          </div>
+
+          <!-- margin notes -->
+          <aside class="margin" id="margin" aria-label="批注">
+            <button class="mhandle" id="marginToggle" type="button" title="开合批注" aria-expanded="true">
+              <span class="chev" aria-hidden="true"></span>
+              <span class="count" aria-hidden="true">2</span>
+              <span class="vh">批注</span>
+            </button>
+            <div class="margin-body" id="marginBody">
+              <div class="margin-head">
+                <span class="mono">MARGIN / 页边</span>
+                <span class="num">02</span>
+              </div>
+
+              <div class="note" data-target="p-target" role="button" tabindex="0">
+                <div class="top"><span class="no">1</span><span class="where">¶ 第三段</span></div>
+                <p>第三段可以更具体：关掉通知之后，实际发生了什么？</p>
+              </div>
+
+              <div class="note" data-target="q-block" role="button" tabindex="0">
+                <div class="top"><span class="no">2</span><span class="where">¶ 引用</span></div>
+                <p>引用和正文的间距有点挤，读起来像一口气。</p>
+              </div>
+
+              <div class="margin-foot"><span class="sq"></span><span>2 NOTES · 页边评注</span></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TOC popover ============ -->
+<aside class="toc" id="tocPanel" aria-label="目录">
+  <div class="toc-head">
+    <span class="eyebrow">目录 / OUTLINE</span>
+    <button class="x" id="tocClose" type="button" aria-label="关闭目录">×</button>
+  </div>
+  <div class="toc-body">
+    <div class="toc-h1">
+      <span class="sq" aria-hidden="true"></span>
+      <span class="t">在噪音里写作</span>
+      <span class="tag">H1</span>
+    </div>
+    <div class="toc-label">STRUCTURE</div>
+    <button class="toc-row" type="button" data-target="q-block"><span class="ln">L03</span><span class="tt">引用 · 一句话</span></button>
+    <button class="toc-row" type="button" data-target="p-target"><span class="ln">L07</span><span class="tt">正文 · 关掉通知</span></button>
+    <button class="toc-row" type="button" data-target="list-block"><span class="ln">L11</span><span class="tt">清单 · 三件事</span></button>
+    <button class="toc-row" type="button" data-target="task-block"><span class="ln">L15</span><span class="tt">任务 · 两项</span></button>
+  </div>
+  <div class="toc-foot"><span class="sq"></span><span>2 处批注 · 1 个一级标题</span></div>
+</aside>
+
+<div class="demo" role="group" aria-label="演示主题切换">
+  <span class="lab">THEME</span>
+  <button id="themeLight" type="button" aria-pressed="true">浅</button>
+  <button id="themeDark" type="button" aria-pressed="false">深</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var app = document.getElementById('app');
+  var docarea = document.getElementById('docarea');
+  var root = document.documentElement;
+
+  var btnSidebar = document.getElementById('btnSidebar');
+  var btnSplit = document.getElementById('btnSplit');
+  var btnPreview = document.getElementById('btnPreview');
+  var btnToc = document.getElementById('btnToc');
+  var tocPanel = document.getElementById('tocPanel');
+  var tocClose = document.getElementById('tocClose');
+  var marginToggle = document.getElementById('marginToggle');
+
+  var themeLight = document.getElementById('themeLight');
+  var themeDark = document.getElementById('themeDark');
+
+  /* ---------- theme ---------- */
+  function setTheme(name) {
+    root.setAttribute('data-theme', name);
+    var dark = name === 'dark';
+    themeLight.setAttribute('aria-pressed', String(!dark));
+    themeDark.setAttribute('aria-pressed', String(dark));
+  }
+  themeLight.addEventListener('click', function () { setTheme('light'); });
+  themeDark.addEventListener('click', function () { setTheme('dark'); });
+  setTheme(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+
+  /* ---------- sidebar ---------- */
+  function setSidebar(open) {
+    app.classList.toggle('collapsed', !open);
+    btnSidebar.classList.toggle('on', open);
+    btnSidebar.setAttribute('aria-pressed', String(open));
+  }
+  btnSidebar.addEventListener('click', function () {
+    setSidebar(app.classList.contains('collapsed'));
+  });
+  document.getElementById('foreedge').addEventListener('click', function () {
+    setSidebar(true);
+  });
+
+  /* ---------- view mode ---------- */
+  function setMode(mode) {
+    var previewOnly = mode === 'preview';
+    docarea.classList.toggle('preview-only', previewOnly);
+    btnSplit.classList.toggle('active', !previewOnly);
+    btnPreview.classList.toggle('active', previewOnly);
+    btnSplit.setAttribute('aria-pressed', String(!previewOnly));
+    btnPreview.setAttribute('aria-pressed', String(previewOnly));
+  }
+  btnSplit.addEventListener('click', function () { setMode('split'); });
+  btnPreview.addEventListener('click', function () {
+    setMode(docarea.classList.contains('preview-only') ? 'split' : 'preview');
+  });
+
+  /* ---------- tabs ---------- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.classList.toggle('active', on);
+        t.setAttribute('aria-selected', String(on));
+      });
+    });
+  });
+
+  /* ---------- TOC ---------- */
+  function setToc(open) {
+    tocPanel.classList.toggle('open', open);
+    btnToc.classList.toggle('on', open);
+    btnToc.setAttribute('aria-expanded', String(open));
+  }
+  btnToc.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setToc(!tocPanel.classList.contains('open'));
+  });
+  tocClose.addEventListener('click', function () { setToc(false); });
+  document.addEventListener('click', function (e) {
+    if (!tocPanel.classList.contains('open')) return;
+    if (tocPanel.contains(e.target) || btnToc.contains(e.target)) return;
+    setToc(false);
+  });
+
+  /* ---------- margin rail ---------- */
+  marginToggle.addEventListener('click', function () {
+    var off = app.classList.toggle('margin-off');
+    marginToggle.setAttribute('aria-expanded', String(!off));
+  });
+
+  /* ---------- annotations / outline targeting ---------- */
+  var targets = ['q-block', 'p-target', 'list-block', 'task-block'].map(function (id) {
+    return document.getElementById(id);
+  });
+  function clearTargets() {
+    targets.forEach(function (el) { if (el) el.classList.remove('target'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.note'), function (n) {
+      n.classList.remove('on');
+    });
+  }
+  function focusTarget(id, note) {
+    clearTargets();
+    var el = document.getElementById(id);
+    if (el) el.classList.add('target');
+    if (note) note.classList.add('on');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.note'), function (note) {
+    function go() { focusTarget(note.getAttribute('data-target'), note); }
+    note.addEventListener('click', go);
+    note.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.toc-row'), function (row) {
+    row.addEventListener('click', function () {
+      focusTarget(row.getAttribute('data-target'), null);
+    });
+  });
+
+  /* ---------- search filter ---------- */
+  var search = document.getElementById('search');
+  var groups = Array.prototype.slice.call(document.querySelectorAll('#tree .group'));
+  var noResult = document.getElementById('noResult');
+  search.addEventListener('input', function () {
+    var q = search.value.trim().toLowerCase();
+    var anyVisible = false;
+    groups.forEach(function (g) {
+      var folderName = (g.getAttribute('data-name') || '').toLowerCase();
+      var folderHit = q === '' || folderName.indexOf(q) > -1;
+      var files = Array.prototype.slice.call(g.querySelectorAll('.file'));
+      var fileHit = false;
+      files.forEach(function (f) {
+        var hit = q === '' || folderHit || (f.getAttribute('data-name') || '').toLowerCase().indexOf(q) > -1;
+        f.hidden = !hit;
+        if (hit) fileHit = true;
+      });
+      var visible = folderHit || fileHit;
+      g.hidden = !visible;
+      if (visible) anyVisible = true;
+    });
+    noResult.hidden = anyVisible;
+  });
+
+  /* ---------- esc ---------- */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setToc(false);
+  });
+})();
+</script>
+</body>
+</html>

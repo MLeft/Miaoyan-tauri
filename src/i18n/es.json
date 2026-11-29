@@ -11,7 +11,8 @@
   "sidebar": {
     "folders": "Carpetas",
     "allNotes": "Todas las notas",
-    "newFolder": "Nombre de la nueva carpeta:"
+    "newFolder": "Nombre de la nueva carpeta:",
+    "importMarkdown": "Importar Markdown"
   },
   "notesList": {
     "search": "Buscar...",
@@ -128,7 +129,33 @@
     "imageUploadService": "Servicio de carga de imágenes",
     "imageUploadNone": "Ninguno (local)",
     "debugLog": "Registro de depuración",
-    "about": "Acerca de"
+    "about": "Acerca de",
+    "themeStudio": "Estudio de temas",
+    "agentIntegration": "Integración de agentes",
+    "agentIntro": "Conecta agentes de IA mediante un servidor MCP solo local.",
+    "agentEnable": "Activar MCP",
+    "agentDisable": "Desactivar MCP",
+    "agentRunning": "En ejecución",
+    "agentStopped": "Detenido",
+    "agentEndpoint": "Extremo",
+    "agentToken": "Token MCP",
+    "agentCopyConfig": "Copiar configuración MCP",
+    "agentCopied": "Copiado",
+    "agentRotate": "Regenerar token",
+    "agentRotateConfirm": "Regenerar el token desconecta a los agentes configurados. ¿Continuar?",
+    "agentSecurity": "Solo escucha en 127.0.0.1 y exige un token Bearer. Las eliminaciones van a la papelera de la app; los ajustes se limitan a una lista segura.",
+    "agentTools": "18 herramientas: lectura/escritura/edición/búsqueda de notas, temas y ajustes permitidos.",
+    "cleanupAttachments": "Adjuntos sin usar",
+    "cleanupAction": "Escanear y limpiar…",
+    "cleanupConfirm": "Se encontraron {count} adjuntos sin referencia:\n\n{list}\n\n¿Moverlos a la papelera?",
+    "cleanupDone": "Se limpiaron {count} adjuntos",
+    "cleanupFailed": "Falló la limpieza de adjuntos",
+    "noUnusedAttachments": "No hay adjuntos sin usar",
+    "s3Endpoint": "Endpoint S3",
+    "s3Bucket": "Bucket",
+    "s3Region": "Región",
+    "s3PublicBase": "URL pública",
+    "s3SecretHint": "Las claves no se guardan en la configuración. Define MIAOYAN_S3_ACCESS_KEY y MIAOYAN_S3_SECRET_KEY y reinicia la app."
   },
   "contextMenu": {
     "pin": "Fijar",
@@ -148,7 +175,13 @@
     "todo": "Tarea",
     "link": "Enlace",
     "image": "Imagen",
-    "codeBlock": "Bloque de código"
+    "codeBlock": "Bloque de código",
+    "cleanTypography": "Limpiar tipografía",
+    "formatTable": "Formatear tabla",
+    "addTableRow": "Insertar fila debajo",
+    "deleteTableRow": "Eliminar fila",
+    "addTableColumn": "Insertar columna a la derecha",
+    "deleteTableColumn": "Eliminar columna"
   },
   "export": {
     "pdf": "PDF",
@@ -159,7 +192,9 @@
   "version": {
     "title": "Historial de versiones",
     "restore": "Restaurar esta versión",
-    "noVersions": "Sin historial de versiones"
+    "noVersions": "Sin historial de versiones",
+    "close": "Cerrar",
+    "select": "Selecciona una versión para comparar"
   },
   "backlinks": {
     "title": "Enlaces inversos",
@@ -240,7 +275,8 @@
     "openInTerminal": "Abrir en Terminal",
     "delete": "Eliminar carpeta",
     "copyName": "Copiar nombre de la carpeta",
-    "copyPath": "Copiar ruta de la carpeta"
+    "copyPath": "Copiar ruta de la carpeta",
+    "importHere": "Importar Markdown aquí…"
   },
   "tabMenu": {
     "copyPath": "Copiar ruta"
@@ -260,5 +296,22 @@
     "prevMatch": "Coincidencia anterior",
     "nextMatch": "Coincidencia siguiente",
     "closeSearch": "Cerrar búsqueda"
+  },
+  "toc": {
+    "title": "Contenido",
+    "empty": "No se encontraron títulos"
+  },
+  "trash": {
+    "title": "Papelera",
+    "hint": "Las notas eliminadas se guardan aquí (hasta 50) y se pueden restaurar",
+    "empty": "Vaciar",
+    "emptyList": "La papelera está vacía",
+    "restore": "Restaurar",
+    "restored": "Nota restaurada",
+    "restoreFailed": "Falló la restauración",
+    "emptyConfirm": "¿Vaciar la papelera? No se puede deshacer.",
+    "emptied": "Papelera vaciada",
+    "emptyFailed": "No se pudo vaciar",
+    "close": "Cerrar"
   }
 }

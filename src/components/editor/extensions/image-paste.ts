@@ -1,6 +1,6 @@
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import { EditorSelection, type Extension, type SelectionRange } from '@codemirror/state';
-import { saveImage, uploadImage } from '../../../services/tauri-bridge';
+import { saveImage, uploadImage, uploadImageS3 } from '../../../services/tauri-bridge';
 import { useSettingsStore } from '../../../stores/settings-store';
 import { useNotesStore } from '../../../stores/notes-store';
 
@@ -73,10 +73,13 @@ export function imagePasteExtension(getNotePath: () => string | null, isViewCurr
               const buffer = await file.arrayBuffer();
               if (!isCurrent()) { cancel(); return; }
               const data = Array.from(new Uint8Array(buffer));
-              const service = useSettingsStore.getState().config.image_upload_service;
-              const url = service !== 'none'
-                ? await uploadImage(data, `image.${extension}`, service)
-                : await saveImage(notePath, data, extension);
+              const settings = useSettingsStore.getState().config;
+              const service = settings.image_upload_service;
+              const url = service === 's3'
+                ? await uploadImageS3(data, `image.${extension}`, settings.s3_endpoint, settings.s3_bucket, settings.s3_region, settings.s3_public_base)
+                : service !== 'none'
+                  ? await uploadImage(data, `image.${extension}`, service)
+                  : await saveImage(notePath, data, extension);
               const markdown = `![](${url})`;
               if (!isCurrent()) { cancel(); recover(markdown); return; }
               cleanup();

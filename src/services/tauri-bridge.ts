@@ -218,12 +218,37 @@ export async function createNote(folderPath: string, title: string): Promise<Not
   return invokeDocument('create_note', { folderPath, title });
 }
 
+export interface TrashMeta { id: string; title: string; original_path: string; deleted_at: string; bytes: number }
+export async function listTrash(): Promise<TrashMeta[]> {
+  return invoke<TrashMeta[]>('list_trash');
+}
+export async function restoreTrash(id: string): Promise<string> {
+  return invoke<string>('restore_trash', { id });
+}
+export async function emptyTrash(): Promise<number> {
+  return invoke<number>('empty_trash');
+}
+
 export async function deleteNote(path: string): Promise<void> {
   return invokeDocument('delete_note', { path });
 }
 
 export async function renameNote(oldPath: string, newTitle: string): Promise<string> {
   return invokePathMutation('rename_note', { oldPath, newTitle });
+}
+
+export interface ImportReport { imported: string[]; skipped: string[]; errors: { path: string; message: string }[] }
+
+export async function importMarkdown(targetFolder: string, sources: string[]): Promise<ImportReport> {
+  return invoke<ImportReport>('import_markdown', { targetFolder, sources });
+}
+
+export interface UnusedAttachment { path: string; relative: string; bytes: number; modified: number }
+export async function scanUnusedAttachments(root: string): Promise<UnusedAttachment[]> {
+  return invoke<UnusedAttachment[]>('scan_unused_attachments', { root });
+}
+export async function trashUnusedAttachments(root: string, paths: string[]): Promise<number> {
+  return invoke<number>('trash_unused_attachments', { root, paths });
 }
 
 export async function createFolder(parentPath: string, name: string): Promise<string> {
@@ -292,11 +317,19 @@ export async function togglePin(notePath: string): Promise<string[]> {
 }
 
 // Image Paste
+export async function saveAttachment(notePath: string, filename: string, data: number[]): Promise<string> {
+  return invoke<string>('save_attachment', { notePath, filename, data });
+}
+
 export async function saveImage(notePath: string, imageData: number[], extension: string): Promise<string> {
   return invoke<string>('save_image', { notePath, imageData, extension });
 }
 
 // Image Upload
+export async function uploadImageS3(imageData: number[], filename: string, endpoint: string, bucket: string, region: string, publicBase: string): Promise<string> {
+  return invoke<string>('upload_image_s3', { imageData, filename, endpoint, bucket, region, publicBase });
+}
+
 export async function uploadImage(imageData: number[], filename: string, service: string): Promise<string> {
   return invoke<string>('upload_image', { imageData, filename, service });
 }
@@ -409,4 +442,28 @@ export async function getMdAssociationStatus(): Promise<boolean> {
 
 export async function setMdAssociation(enabled: boolean): Promise<void> {
   return invoke('set_md_association', { enabled });
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  endpoint: string;
+  error: string | null;
+}
+
+export async function getMcpStatus(): Promise<McpStatus> {
+  return invoke('mcp_status');
+}
+
+export async function setMcpEnabled(enabled: boolean): Promise<McpStatus> {
+  return invoke('mcp_set_enabled', { enabled });
+}
+
+export async function getMcpClientConfig(): Promise<string> {
+  return invoke('mcp_get_client_config');
+}
+
+export async function rotateMcpToken(): Promise<McpStatus> {
+  return invoke('mcp_rotate_token');
 }

@@ -211,17 +211,17 @@ fn finish_mutation(app: &tauri::AppHandle, outcome: MutationOutcome) -> String {
 }
 
 #[command]
-pub fn resolve_document(state: tauri::State<'_, Persistence>, path: String) -> Result<String, PersistenceError> {
+pub fn resolve_document(state: tauri::State<'_, std::sync::Arc<Persistence>>, path: String) -> Result<String, PersistenceError> {
     state.resolve(Path::new(&path))
 }
 
 #[command]
-pub fn get_document_recoveries(state: tauri::State<'_, Persistence>) -> Result<Vec<RecoveryInfo>, PersistenceError> {
+pub fn get_document_recoveries(state: tauri::State<'_, std::sync::Arc<Persistence>>) -> Result<Vec<RecoveryInfo>, PersistenceError> {
     state.recoveries()
 }
 
 #[command]
-pub fn retry_document_recovery(state: tauri::State<'_, Persistence>, transaction_id: String) -> Result<(), PersistenceError> {
+pub fn retry_document_recovery(state: tauri::State<'_, std::sync::Arc<Persistence>>, transaction_id: String) -> Result<(), PersistenceError> {
     state.retry_recovery(&transaction_id)
 }
 
@@ -233,7 +233,7 @@ pub struct CreatedNote {
 }
 
 #[command]
-pub fn create_note(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, folder_path: String, title: String) -> Result<CreatedNote, PersistenceError> {
+pub fn create_note(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, folder_path: String, title: String) -> Result<CreatedNote, PersistenceError> {
     let mut outcome = state.create_note(Path::new(&folder_path), &title)?;
     let disk_version = outcome.snapshot.take().unwrap().disk_version;
     let path = finish_mutation(&app, outcome);
@@ -247,28 +247,69 @@ pub fn create_note(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, 
 }
 
 #[command]
-pub fn delete_note(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, path: String) -> Result<(), PersistenceError> {
-    finish_mutation(&app, state.delete(Path::new(&path))?);
-    Ok(())
+pub fn delete_note(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, path: String) -> Result<(), PersistenceError> {
+    let store = crate::services::trash::TrashStore::default_store();
+    let captured = store.capture(Path::new(&path)).ok().flatten();
+    match state.delete(Path::new(&path)) {
+        Ok(outcome) => { finish_mutation(&app, outcome); Ok(()) }
+        Err(error) => {
+            if let Some(meta) = captured { store.discard(&meta.id); }
+            Err(error)
+        }
+    }
 }
 
 #[command]
-pub fn rename_note(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, old_path: String, new_title: String, allow_warnings: bool) -> Result<String, PersistenceError> {
+pub fn list_trash() -> Vec<crate::services::trash::TrashMeta> {
+    crate::services::trash::TrashStore::default_store().list()
+}
+
+#[command]
+pub fn restore_trash(id: String) -> Result<String, String> {
+    crate::services::trash::TrashStore::default_store().restore(&id)
+}
+
+#[command]
+pub fn empty_trash() -> Result<usize, String> {
+    crate::services::trash::TrashStore::default_store().empty()
+}
+
+#[command]
+pub fn rename_note(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, old_path: String, new_title: String, allow_warnings: bool) -> Result<String, PersistenceError> {
     Ok(finish_mutation(&app, state.rename(Path::new(&old_path), &new_title, allow_warnings)?))
 }
 
 #[command]
-pub fn create_folder(state: tauri::State<'_, Persistence>, parent_path: String, name: String) -> Result<String, PersistenceError> {
+pub async fn scan_unused_attachments(root: String) -> Result<Vec<crate::services::clean_attachments::UnusedAttachment>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::clean_attachments::scan(std::path::Path::new(&root)))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[command]
+pub async fn trash_unused_attachments(root: String, paths: Vec<String>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::clean_attachments::trash_unused(std::path::Path::new(&root), &paths))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[command]
+pub async fn import_markdown(target_folder: String, sources: Vec<String>) -> Result<crate::services::import::ImportReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::import::import_markdown(std::path::Path::new(&target_folder), &sources)
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[command]
+pub fn create_folder(state: tauri::State<'_, std::sync::Arc<Persistence>>, parent_path: String, name: String) -> Result<String, PersistenceError> {
     state.create_folder(Path::new(&parent_path), &name)
 }
 
 #[command]
-pub fn rename_folder(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, old_path: String, new_name: String, allow_warnings: bool) -> Result<String, PersistenceError> {
+pub fn rename_folder(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, old_path: String, new_name: String, allow_warnings: bool) -> Result<String, PersistenceError> {
     Ok(finish_mutation(&app, state.rename_folder(Path::new(&old_path), &new_name, allow_warnings)?))
 }
 
 #[command]
-pub fn delete_folder(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, path: String) -> Result<(), PersistenceError> {
+pub fn delete_folder(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, path: String) -> Result<(), PersistenceError> {
     finish_mutation(&app, state.delete(Path::new(&path))?);
     Ok(())
 }
@@ -455,8 +496,35 @@ pub fn parse_markdown(content: String) -> String {
 
     // Post-process: add footnote back-links and reference IDs
     let html_output = add_footnote_backlinks(html_output);
+    let html_output = expand_github_alerts(html_output);
 
     html_output
+}
+
+/// Turn GitHub-flavoured alert blockquotes into themed cards while keeping
+/// their original Markdown body. pulldown-cmark emits the marker as the first
+/// paragraph, so only that paragraph is rewritten.
+fn expand_github_alerts(html: String) -> String {
+    let pattern = regex::Regex::new(
+        r#"(?s)<blockquote([^>]*)>\s*<p[^>]*>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br\s*/?>\s*)?"#,
+    ).expect("valid alert regex");
+    pattern.replace_all(&html, |caps: &regex::Captures| {
+        let attrs = &caps[1];
+        let kind = &caps[2];
+        let lower = kind.to_ascii_lowercase();
+        let label = match kind {
+            "NOTE" => "Note",
+            "TIP" => "Tip",
+            "IMPORTANT" => "Important",
+            "WARNING" => "Warning",
+            _ => "Caution",
+        };
+        format!(
+            "<blockquote{attrs} class=\"markdown-alert markdown-alert-{lower}\">
+<p class=\"markdown-alert-title\">{label}</p>
+<p>"
+        )
+    }).into_owned()
 }
 
 /// Inject data-sourcepos="N" on opening block tags in document order.
@@ -699,6 +767,28 @@ pub fn save_image(note_path: String, image_data: Vec<u8>, extension: String) -> 
     Ok(relative_path)
 }
 
+#[command]
+pub fn save_attachment(note_path: String, filename: String, data: Vec<u8>) -> Result<String, String> {
+    let note_dir = Path::new(&note_path).parent().ok_or("Cannot determine note directory")?;
+    let files_dir = note_dir.join("files");
+    fs::create_dir_all(&files_dir).map_err(|error| format!("Failed to create files directory: {error}"))?;
+    let leaf = Path::new(&filename).file_name().and_then(|name| name.to_str()).unwrap_or("attachment");
+    let safe: String = leaf.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
+    let mut target = files_dir.join(if safe.trim().is_empty() { "attachment".into() } else { safe });
+    if target.exists() {
+        let stem = target.file_stem().and_then(|value| value.to_str()).unwrap_or("attachment");
+        let ext = target.extension().and_then(|value| value.to_str()).unwrap_or("");
+        target = files_dir.join(format!("{stem}-{}{}", Uuid::new_v4().simple(), if ext.is_empty() { String::new() } else { format!(".{ext}") }));
+    }
+    storage::write_atomic(&target, &data).map_err(|error| error.to_string())?;
+    Ok(format!("files/{}", target.file_name().and_then(|name| name.to_str()).unwrap_or("attachment")))
+}
+
+#[command]
+pub async fn upload_image_s3(image_data: Vec<u8>, filename: String, endpoint: String, bucket: String, region: String, public_base: String) -> Result<String, String> {
+    crate::services::s3::upload(&endpoint, &bucket, &region, &public_base, &filename, image_data).await
+}
+
 // ===== Backlinks =====
 
 #[command]
@@ -846,12 +936,12 @@ pub fn get_sort_order(root_path: String, folder: String) -> Vec<String> {
 // ===== Pin Management =====
 
 #[command]
-pub fn get_pinned_notes(state: tauri::State<'_, Persistence>) -> Result<Vec<String>, PersistenceError> {
+pub fn get_pinned_notes(state: tauri::State<'_, std::sync::Arc<Persistence>>) -> Result<Vec<String>, PersistenceError> {
     state.pins()
 }
 
 #[command]
-pub fn toggle_pin(state: tauri::State<'_, Persistence>, note_path: String) -> Result<Vec<String>, PersistenceError> {
+pub fn toggle_pin(state: tauri::State<'_, std::sync::Arc<Persistence>>, note_path: String) -> Result<Vec<String>, PersistenceError> {
     state.toggle_pin(Path::new(&note_path))
 }
 
@@ -922,7 +1012,7 @@ pub fn get_sync_status(path: String) -> String {
 // ===== Encryption =====
 
 async fn run_persistence<T: Send + 'static>(app: tauri::AppHandle, operation: impl FnOnce(&Persistence) -> Result<T, PersistenceError> + Send + 'static) -> Result<T, PersistenceError> {
-    tauri::async_runtime::spawn_blocking(move || operation(&app.state::<Persistence>()))
+    tauri::async_runtime::spawn_blocking(move || operation(app.state::<std::sync::Arc<Persistence>>().as_ref()))
         .await.map_err(|error| PersistenceError::new("Unavailable", format!("Document worker failed: {error}"), &[]))?
 }
 
@@ -962,7 +1052,7 @@ pub async fn remove_encryption(app: tauri::AppHandle, path: String, password: St
 }
 
 #[command]
-pub fn move_note(app: tauri::AppHandle, state: tauri::State<'_, Persistence>, source_path: String, target_folder: String, allow_warnings: bool) -> Result<String, PersistenceError> {
+pub fn move_note(app: tauri::AppHandle, state: tauri::State<'_, std::sync::Arc<Persistence>>, source_path: String, target_folder: String, allow_warnings: bool) -> Result<String, PersistenceError> {
     Ok(finish_mutation(&app, state.move_note(Path::new(&source_path), Path::new(&target_folder), allow_warnings)?))
 }
 
@@ -1013,4 +1103,25 @@ pub async fn delete_annotations(app: tauri::AppHandle, note_path: String, docume
         Some(password) => state.write_encrypted_annotations_checked(Path::new(&note_path), &document_id, "[]", &password, &expected_version),
         None => state.write_annotations_checked(Path::new(&note_path), &document_id, "[]", &expected_version),
     }).await
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::parse_markdown;
+
+    #[test]
+    fn github_alerts_become_themed_cards() {
+        let html = parse_markdown("> [!NOTE]\n> useful context\n".to_string());
+        assert!(html.contains("markdown-alert markdown-alert-note"), "{html}");
+        assert!(html.contains("markdown-alert-title"), "{html}");
+        assert!(html.contains("useful context"), "{html}");
+        assert!(!html.contains("[!NOTE]"), "{html}");
+    }
+
+    #[test]
+    fn plain_blockquotes_are_untouched() {
+        let html = parse_markdown("> ordinary quote\n".to_string());
+        assert!(html.contains("<blockquote"), "{html}");
+        assert!(!html.contains("markdown-alert"), "{html}");
+    }
 }

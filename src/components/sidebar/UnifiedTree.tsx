@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo, useLayoutEffect } fr
 import { useShallow } from 'zustand/react/shallow';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { listen } from '@tauri-apps/api/event';
+import { open } from '@tauri-apps/plugin-dialog';
 import type { Project, NoteMetadata } from '../../types';
 import { documentRenameTarget, useNotesStore } from '../../stores/notes-store';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -9,15 +10,17 @@ import {
   renameNote,
   createFolder, moveNote, renameFolder,
   revealInFinder, openInTerminal, getAllNotes, getNotesMetadata,
-  startWatching, readDirectorySnapshot, getScanId, isCurrentScan, scopeRootsOverlap, type ScanEvent,
+  startWatching, readDirectorySnapshot, getScanId, isCurrentScan, scopeRootsOverlap, importMarkdown, listTrash, restoreTrash, type ScanEvent,
 } from '../../services/tauri-bridge';
 import { useTranslation } from 'react-i18next';
 import { SyncStatusIndicator } from '../shared/SyncStatus';
 import { EncryptionDialog } from '../shared/EncryptionDialog';
+import { TrashDialog } from '../shared/TrashDialog';
 import { perfReport } from '../../services/perf';
 import { isPdfPath, noteMatchesSearchType } from '../../utils/fileType';
 import type { SearchFileType } from '../../utils/fileType';
 import { pathIdentity, isPathWithin } from '../../utils/path-identity';
+import { formatNoteDate } from '../../services/date-format';
 
 /* ── SVG Icons ── */
 const IconHome = () => (
@@ -28,6 +31,11 @@ const IconHome = () => (
 const IconFolder = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+  </svg>
+);
+const IconImport = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
   </svg>
 );
 const IconFile = () => (
@@ -67,20 +75,21 @@ const IconFilePdf = () => (
 
 /* 根据文件后缀返回对应的格式图标与颜色，方便一眼区分文件类型 */
 function getFileTypeIcon(path: string): { icon: React.ReactNode; color: string } {
+  const mono = 'var(--text-tertiary)';
   const lower = path.toLowerCase();
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
-    return { icon: <IconFileMd />, color: '#519aba' };
+    return { icon: <IconFileMd />, color: mono };
   }
   if (lower.endsWith('.html') || lower.endsWith('.htm')) {
-    return { icon: <IconFileHtml />, color: '#e37933' };
+    return { icon: <IconFileHtml />, color: mono };
   }
   if (lower.endsWith('.pdf')) {
-    return { icon: <IconFilePdf />, color: '#e05252' };
+    return { icon: <IconFilePdf />, color: mono };
   }
   if (lower.endsWith('.txt')) {
-    return { icon: <IconFileTxt />, color: 'var(--text-tertiary)' };
+    return { icon: <IconFileTxt />, color: mono };
   }
-  return { icon: <IconFile />, color: 'var(--text-tertiary)' };
+  return { icon: <IconFile />, color: mono };
 }
 const IconChevronRight = () => (
   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -155,12 +164,6 @@ function isNoteFilePath(p: string): boolean {
   return /\.(md|markdown|txt|html|htm|pdf)$/.test(lower) || lower.endsWith('.md.encrypted');
 }
 
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${m}/${day}`;
-}
 
 function stripKnownExt(title: string): string {
   return title.replace(/\.(md|markdown|txt)$/i, '');
@@ -211,15 +214,16 @@ function rowStyle(depth: number, isActive: boolean, isNote = false): React.CSSPr
   return {
     paddingLeft: `${depth * 14 + 10 + (isNote ? 14 : 0)}px`,
     paddingRight: '8px',
-    height: '26px',
-    color: isActive ? 'var(--accent-icon)' : 'var(--text-secondary)',
-    backgroundColor: isActive ? 'var(--accent-light)' : 'transparent',
-    borderRadius: isActive ? '6px' : '0',
+    height: isNote ? '44px' : '30px',
+    color: isActive ? 'var(--selection-text)' : 'var(--text-secondary)',
+    backgroundColor: isActive ? (isNote ? 'var(--list-selection-bg)' : 'var(--selection-bg)') : 'transparent',
+    borderRadius: 'var(--radius-selection)',
+    fontSize: '14px',
   };
 }
 
 export function UnifiedTree() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     projects, activeNote,
     selectNote,
@@ -274,6 +278,7 @@ export function UnifiedTree() {
   /* ── 渐进加载进度：扫描期间「全部笔记」右侧显示 已加载/总数，完成后只显示总数 ──
      总数优先用上次会话持久值（启动即可显示分数），Rust scan-total 事件到达后校正 ── */
   const [scanning, setScanning] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
   const fullLoadGeneration = useRef(0);
   const libraryMounted = useRef(true);
   const storageRevision = useSettingsStore(s => s.storageRevision);
@@ -408,6 +413,37 @@ export function UnifiedTree() {
     await reloadAllNotes();
     await loadProjects(config.storage_path);
   }, [reloadAllNotes, loadProjects, config.storage_path]);
+
+  const finishImport = useCallback(async (report: Awaited<ReturnType<typeof importMarkdown>>, target: string) => {
+    if (report.imported.length || report.skipped.length || report.errors.length) {
+      await Promise.all([reloadAllNotes(), loadProjects(useSettingsStore.getState().config.storage_path)]);
+    }
+    const summary = `导入完成：${report.imported.length} 个笔记 / Imported ${report.imported.length}` +
+      (report.skipped.length ? `，跳过 ${report.skipped.length}` : '') +
+      (report.errors.length ? `，失败 ${report.errors.length}` : '');
+    window.dispatchEvent(new CustomEvent('show-toast', { detail: { message: summary, type: report.errors.length ? 'warning' : undefined } }));
+    if (target) useNotesStore.setState({ activeFolder: target });
+  }, [reloadAllNotes, loadProjects]);
+
+  const handleImportFiles = useCallback(async () => {
+    const storage = useSettingsStore.getState().config.storage_path;
+    if (!storage) return;
+    const selected = await open({ multiple: true, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }] });
+    if (!selected) return;
+    const sources = Array.isArray(selected) ? selected : [selected];
+    try { await finishImport(await importMarkdown(storage, sources), storage); }
+    catch (error) { window.dispatchEvent(new CustomEvent('show-toast', { detail: { type: 'warning', message: `导入失败 / Import failed: ${String(error)}` } })); }
+  }, [finishImport]);
+
+  const handleImportFolderHere = useCallback(async () => {
+    if (!contextMenu || contextMenu.type !== 'folder') return;
+    const target = contextMenu.project.path;
+    const selected = await open({ directory: true, multiple: false });
+    if (!selected) return;
+    try { await finishImport(await importMarkdown(target, [selected as string]), target); }
+    catch (error) { window.dispatchEvent(new CustomEvent('show-toast', { detail: { type: 'warning', message: `导入失败 / Import failed: ${String(error)}` } })); }
+    setContextMenu(null);
+  }, [contextMenu, finishImport]);
 
   const removeFolderLocal = useCallback(async (folderPath: string): Promise<void> => {
     if (!libraryMounted.current) return;
@@ -900,10 +936,29 @@ export function UnifiedTree() {
     if (!contextMenu || contextMenu.type !== 'note') return;
     const path = contextMenu.note.path;
     try {
-      if (await useNotesStore.getState().deleteDocument(path)) removeNoteLocal(path);
+      if (await useNotesStore.getState().deleteDocument(path)) {
+        removeNoteLocal(path);
+        const entries = await listTrash().catch(() => []);
+        const entry = entries.find(item => pathIdentity(item.original_path) === pathIdentity(path));
+        window.dispatchEvent(new CustomEvent('show-toast', {
+          detail: {
+            message: '已移到回收站 / Moved to Trash',
+            actionLabel: entry ? '撤销 / Undo' : undefined,
+            action: entry ? async () => {
+              try {
+                await restoreTrash(entry.id);
+                await handleRefreshAll();
+                window.dispatchEvent(new CustomEvent('show-toast', { detail: { message: '已恢复 / Restored' } }));
+              } catch (error) {
+                window.dispatchEvent(new CustomEvent('show-toast', { detail: { type: 'warning', message: String(error) } }));
+              }
+            } : undefined,
+          },
+        }));
+      }
     } catch (e) { console.error('Failed to delete note:', e); }
     setContextMenu(null);
-  }, [contextMenu, removeNoteLocal]);
+  }, [contextMenu, removeNoteLocal, handleRefreshAll]);
 
   const handleStartRenameNote = useCallback(() => {
     if (!contextMenu || contextMenu.type !== 'note') return;
@@ -1038,7 +1093,7 @@ export function UnifiedTree() {
     return (
       <div
         key={`note-${note.id}`}
-        className="flex items-center gap-1 cursor-pointer text-xs transition-colors"
+        className="flex items-center gap-2 cursor-pointer transition-colors"
         style={rowStyle(depth, isActive, true)}
         draggable
         onDragStart={(e) => {
@@ -1047,10 +1102,10 @@ export function UnifiedTree() {
         }}
         onClick={() => { useNotesStore.getState().setLastFolder(getParentPath(note.path)); selectNote(note); }}
         onContextMenu={(e) => { e.preventDefault(); useNotesStore.getState().setLastFolder(getParentPath(note.path)); setContextMenu({ x: e.clientX, y: e.clientY, type: 'note', note }); }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'; }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--control-hover)'; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'transparent'; }}
       >
-        <span className="flex-shrink-0 flex items-center" style={{ color: typeIcon.color, opacity: 0.85 }}>{typeIcon.icon}</span>
+        <span className="flex-shrink-0 flex items-center" style={{ color: typeIcon.color, opacity: 0.85, marginTop: 2 }}>{typeIcon.icon}</span>
         {note.is_encrypted && <span className="flex-shrink-0" style={{ color: 'var(--text-tertiary)', opacity: 0.6 }}><IconLockSmall /></span>}
         {isRenaming ? (
           <input
@@ -1059,16 +1114,16 @@ export function UnifiedTree() {
             onFocus={(e) => e.target.select()}
             onBlur={() => handleRenameNoteSubmit(note)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleRenameNoteSubmit(note); if (e.key === 'Escape') setRenamingNoteId(null); }}
-            className="flex-1 min-w-0 px-1 py-0 text-xs rounded outline-none"
-            style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--accent)' }}
+            className="flex-1 min-w-0 outline-none"
+            style={{ backgroundColor: 'var(--field-fill)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 'var(--radius-field)', padding: '1px 6px', fontSize: 13 }}
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="truncate" style={{ color: isActive ? 'var(--accent-icon)' : 'var(--text-primary)' }}>
-            {note.title}
+          <span className="flex flex-col min-w-0 flex-1" style={{ gap: 2 }}>
+            <span className="truncate" style={{ fontSize: 14, color: 'var(--text-primary)' }}>{note.title}</span>
+            <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{formatNoteDate(note.modified_at, i18n.language)}</span>
           </span>
         )}
-        <span className="flex-shrink-0 text-[10px] ml-auto opacity-50">{formatDate(note.modified_at)}</span>
       </div>
     );
   };
@@ -1113,7 +1168,7 @@ export function UnifiedTree() {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => treeRef.current,
-    estimateSize: () => 26,
+    estimateSize: (index) => (rows[index]?.kind === 'note' ? 44 : 30),
     overscan: 20,
   });
 
@@ -1147,7 +1202,7 @@ export function UnifiedTree() {
           }
         }}
         onContextMenu={(e) => { e.preventDefault(); useNotesStore.getState().setLastFolder(project.path); setContextMenu({ x: e.clientX, y: e.clientY, type: 'folder', project }); }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'; }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--control-hover)'; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'transparent'; }}
       >
         <span
@@ -1165,9 +1220,9 @@ export function UnifiedTree() {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenamingFolderPath(null); }}
             className="truncate outline-none"
             style={{
-              background: 'var(--bg-tertiary)', color: 'var(--text-primary)',
-              border: '1px solid var(--accent-icon)', borderRadius: '3px',
-              padding: '0 4px', fontSize: 'inherit', lineHeight: 'inherit',
+              background: 'var(--field-fill)', color: 'var(--text-primary)',
+              border: '1px solid var(--border)', borderRadius: 'var(--radius-field)',
+              padding: '1px 6px', fontSize: 13, lineHeight: 'inherit',
               width: '0', minWidth: '60px', flex: '1 1 auto',
             }}
             onClick={(e) => e.stopPropagation()}
@@ -1176,7 +1231,7 @@ export function UnifiedTree() {
           <span className="truncate">{project.name}</span>
         )}
         {noteCount > 0 && (
-          <span className="flex-shrink-0 text-[10px] ml-auto opacity-40">{noteCount}</span>
+          <span className="flex-shrink-0 ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{noteCount}</span>
         )}
         {config.extra_folders.includes(project.path) && (
           <button
@@ -1202,12 +1257,12 @@ export function UnifiedTree() {
   };
 
   return (
-    <div className="h-full flex flex-col border-r sidebar-transition" style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border)' }}>
+    <div className="app-sidebar h-full flex flex-col border-r sidebar-transition" style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--hairline)' }}>
       {/* Search + Actions */}
       <div className="px-2 pt-2 pb-1">
         <div className="relative flex items-center gap-1">
-          <div className="flex-1 flex items-center gap-1.5 px-2 rounded-md text-xs"
-            style={{ backgroundColor: 'var(--bg-tertiary)', height: '26px' }}>
+          <div className="flex-1 flex items-center gap-1.5 px-2"
+            style={{ backgroundColor: 'var(--field-fill)', height: '28px', borderRadius: 'var(--radius-field)', border: '0.5px solid var(--hairline)' }}>
             <span style={{ color: 'var(--text-tertiary)' }}><IconSearch /></span>
             <input
               ref={searchRef}
@@ -1215,10 +1270,30 @@ export function UnifiedTree() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('notesList.search')}
-              className="flex-1 bg-transparent outline-none text-xs"
-              style={{ color: 'var(--text-primary)' }}
+              className="flex-1 bg-transparent outline-none"
+              style={{ color: 'var(--text-primary)', fontSize: 13 }}
             />
           </div>
+          <button
+            type="button"
+            title={t('sidebar.importMarkdown')}
+            aria-label={t('sidebar.importMarkdown')}
+            onClick={() => void handleImportFiles()}
+            className="flex items-center justify-center rounded-md flex-shrink-0"
+            style={{ width: 26, height: 26, border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)' }}
+          >
+            <IconImport />
+          </button>
+          <button
+            type="button"
+            title={t('trash.title')}
+            aria-label={t('trash.title')}
+            onClick={() => setShowTrash(true)}
+            className="flex items-center justify-center rounded-md flex-shrink-0"
+            style={{ width: 26, height: 26, border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)' }}
+          >
+            <IconTrash />
+          </button>
           <button
             type="button"
             title={t('search.filter')}
@@ -1288,17 +1363,18 @@ export function UnifiedTree() {
       <div ref={treeRef} className="flex-1 overflow-y-auto py-0.5">
         {/* All Notes */}
         <div
-          className="flex items-center gap-1.5 cursor-pointer text-xs transition-colors"
+          className="flex items-center gap-1.5 cursor-pointer transition-colors"
           style={{
             paddingLeft: '10px', paddingRight: '8px',
-            height: '28px',
-            color: 'var(--accent-icon)',
-            backgroundColor: 'var(--accent-light)',
-            borderRadius: '6px',
+            height: '30px',
+            fontSize: '14px',
+            color: 'var(--text-primary)',
+            backgroundColor: 'var(--selection-bg)',
+            borderRadius: 'var(--radius-selection)',
           }}
           onClick={() => setAllNotesExpanded(!allNotesExpanded)}
-          onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'}
-          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--accent-light)'}
+          onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--control-hover)'}
+          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--selection-bg)'}
         >
           <span className="w-3 h-3 flex items-center justify-center flex-shrink-0 opacity-50"
             onClick={(e) => { e.stopPropagation(); setAllNotesExpanded(!allNotesExpanded); }}>
@@ -1306,7 +1382,7 @@ export function UnifiedTree() {
           </span>
           <span className="flex-shrink-0"><IconHome /></span>
           <span className="font-medium">{t('sidebar.allNotes')}</span>
-          <span className="ml-auto text-[10px] opacity-50">{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
+          <span className="ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
         </div>
 
         {/* Tree content (virtualized: only visible rows are mounted) */}
@@ -1344,8 +1420,8 @@ export function UnifiedTree() {
       {contextMenu && (
         <div
           ref={menuRef}
-          className="fixed z-[9999] rounded-lg px-1 py-1 min-w-[160px]"
-          style={{ left: menuPos.x, top: menuPos.y, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', boxShadow: '0 4px 16px rgba(0,0,0,0.2)' }}
+          className="app-floating fixed z-[9999] rounded-lg px-1 py-1 min-w-[160px]"
+          style={{ left: menuPos.x, top: menuPos.y, backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--hairline)', borderRadius: 'var(--radius-float)', boxShadow: 'var(--shadow-md)' }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           {contextMenu.type === 'note' ? (
@@ -1456,6 +1532,14 @@ export function UnifiedTree() {
                 <span style={{ opacity: 0.6 }}><IconCopy /></span>
                 <span>{t('folderMenu.copyPath')}</span>
               </div>
+              <div className="flex items-center gap-2 cursor-pointer text-xs"
+                style={{ padding: '5px 12px', color: 'var(--text-primary)' }}
+                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)'}
+                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                onClick={() => void handleImportFolderHere()}>
+                <span style={{ opacity: 0.6 }}><IconImport /></span>
+                <span>{t('folderMenu.importHere')}</span>
+              </div>
               <div style={{ borderTop: '1px solid var(--border)', margin: '3px 0' }} />
               <div className="flex items-center gap-2 cursor-pointer text-xs"
                 style={{ padding: '5px 12px', color: '#e55' }}
@@ -1469,6 +1553,8 @@ export function UnifiedTree() {
           )}
         </div>
       )}
+
+      {showTrash && <TrashDialog onClose={() => setShowTrash(false)} onChanged={() => { void handleRefreshAll(); }} />}
 
       {/* Encryption Dialog */}
       {encryptionDialog && (

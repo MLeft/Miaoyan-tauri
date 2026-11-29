@@ -84,11 +84,11 @@ export async function runPreviewBrowser(send, sessionId, only) {
   const frameSessions = new Map();
   const frame = async expression => {
     const tree = await send('Page.getFrameTree', {}, sessionId);
-    let id = tree.frameTree.childFrames?.find(f => f.frame.url.includes('/preview.html'))?.frame.id;
+    let id = tree.frameTree.childFrames?.find(f => f.frame.url.includes('/preview-app.html'))?.frame.id;
     let frameSession = sessionId;
     if (!id) {
       const { targetInfos } = await send('Target.getTargets');
-      const target = targetInfos.find(t => t.type === 'iframe' && t.url.includes('/preview.html'));
+      const target = targetInfos.find(t => t.type === 'iframe' && t.url.includes('/preview-app.html'));
       assert(target, 'Real preview iframe missing');
       if (!frameSessions.has(target.targetId)) frameSessions.set(target.targetId, (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId);
       frameSession = frameSessions.get(target.targetId);
@@ -135,7 +135,7 @@ export async function runPreviewBrowser(send, sessionId, only) {
     assert(await frame("return document.getElementById('write').textContent") === 'new', 'Late parse replaced latest revision');
   });
   await run('sandbox-sanitizer-and-messages', async () => {
-    assert(await evaluate("document.querySelector('iframe[title=preview]').getAttribute('sandbox')") === 'allow-scripts', 'Preview has no opaque-origin minimal sandbox');
+    assert(await evaluate("document.querySelector('iframe[title=preview]').getAttribute('sandbox')") === 'allow-scripts allow-modals', 'Preview has no opaque-origin minimal sandbox');
     await evaluate(`window.__previewFixture.select('C:/preview-fixture/x.html', ${JSON.stringify('<h1>safe</h1><table><tr><td>cell</td></tr></table><input type="checkbox"><img src="bad" onerror="parent.__xss=1"><iframe srcdoc="evil"></iframe><script>parent.__xss=1</script><a href="javascript:parent.__xss=1">bad</a><a href="https://example.com">good</a>')})`); await pause(500);
     const safe = await frame("return {bad:!!document.querySelector('#write script,#write iframe,#write [onerror],#write a[href^=javascript]'),good:!!document.querySelector('#write table'),bridge:typeof window.__TAURI_INTERNALS__}");
     assert(!safe.bad && safe.good && safe.bridge === 'undefined', 'Untrusted HTML or native bridge crossed safe reader boundary');
@@ -143,7 +143,7 @@ export async function runPreviewBrowser(send, sessionId, only) {
     await frame("window.dispatchEvent(new MessageEvent('message',{data:{type:'setContent',html:'forged',raw:true}})); return null");
     assert(await frame("return document.querySelector('#write h1')?.textContent") === 'safe', 'Forged renderer message accepted');
     await frame("document.querySelector('#write a[href^=https]').click(); return null"); await pause(100);
-    assert(await frame("return location.pathname") === '/preview.html', 'Link navigated the renderer');
+    assert(await frame("return location.pathname") === '/preview-app.html', 'Link navigated the renderer');
     await frame("window.DOMPurify=undefined; return null");
     await evaluate("window.__previewFixture.edit('<img onerror=alert(1)>unsafe')"); await pause(500);
     assert(!await frame("return !!document.querySelector('#write img')"), 'Sanitizer failure fell back to raw HTML');

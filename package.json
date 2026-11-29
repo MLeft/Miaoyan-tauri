@@ -32,6 +32,7 @@
     "@tauri-apps/plugin-fs": "^2.5.1",
     "@tauri-apps/plugin-opener": "^2",
     "allotment": "^1.20.5",
+    "diff": "^8.0.4",
     "dompurify": "^3.5.0",
     "i18next": "^26.2.0",
     "pdfjs-dist": "^5.7.284",
@@ -39,17 +40,25 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-i18next": "^17.0.8",
+    "reveal.js": "^4.6.1",
     "tailwindcss": "^4.3.0",
+    "turndown": "^7.2.5",
     "zustand": "^5.0.13"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.2",
+    "@types/diff": "^7.0.2",
     "@types/node": "^25.8.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "linkedom": "^0.18.15",
     "typescript": "~5.8.3",
     "vite": "^7.0.4",
     "vite-plugin-static-copy": "^4.1.1"
+  },
+  "bin": {
+    "miao": "scripts/miao.mjs"
   }
 }
