@@ -5,6 +5,113 @@
 
 ---
 
+## 2026-12-04 (8) — 文件树文件夹支持按名称/修改时间排序
+
+### 用户要求
+> 「文件树区域的文件夹支持设置按名称/时间排序」
+
+### 决策
+- 全局设置，作用于文件树所有层级文件夹。
+- 时间取文件夹自身文件系统修改时间，新→旧；名称模式 A→Z。
+- 时间相同或缺少时间时按名称升序兜底。
+
+### 改法
+- `AppConfig.folder_sort` 新增 `name` / `modified`，设置 → 界面新增“文件夹排序”下拉框。
+- Rust `Project` 增加 `modified_at`，主库、额外根目录、子目录与目录快照均从文件夹 metadata 返回。
+- 新增 `sortProjectTree` 纯函数，文件树渲染按当前设置派生排序视图；切换设置立即重排，无需重扫。
+- 前端本地新建文件夹补当前时间，保证时间模式下新目录可见地排到前面。
+
+### 验证
+- 新增 3 项排序单测：名称递归、时间新→旧、同时间与缺失时间兜底。
+- Rust 目录快照与项目扫描测试断言文件夹 `modified_at` 等于文件系统 metadata。
+- 浏览器回归通过：名称顺序 `Alpha,Mike,Zulu`，切换时间后 `Zulu,Mike,Alpha`。
+- 全量验证：前端 279/279、Rust 166/166（6 ignored）、生产构建通过。
+
+### 涉及文件
+- `src/services/folder-sort.ts`、`src/components/sidebar/UnifiedTree.tsx`
+- `src/types/index.ts`、`src/stores/settings-store.ts`、`src/components/settings/SettingsDialog.tsx`
+- `src-tauri/src/models/mod.rs`、`src-tauri/src/services/storage.rs`、`src-tauri/src/commands/mod.rs`
+- `shared/settings-spec.json`、`src/i18n/{en,zh-Hans,zh-Hant,ja,es}.json`
+- `tests/folder-sort.test.mjs`、`tests/sidebar-folders.browser.mjs`、`scripts/test-browser.mjs`
+
+---
+
+## 2026-12-04 (7) — 文件树搜索栏按钮顺序与导入图标调整
+
+### 用户要求
+> 「文件树上方搜索栏右边的按钮排序调整为：筛选 导入(使用向上的上传logo， 现在看着像下载) 回收站」
+
+### 改法
+- 搜索栏右侧按钮顺序调整为：筛选 → 导入 → 回收站。
+- 导入按钮 SVG 改为托盘 + 向上箭头，明确表达上传/导入语义。
+- 过滤条件与按钮行为保持不变；筛选弹层仍从搜索栏区域右侧展开。
+
+### 验证
+- 浏览器回归先 RED：实际顺序为 Import → Trash → Search filters。
+- 修复后 GREEN：顺序断言为筛选/导入/回收站，导入按钮含 `upload` 图标标记；窄侧栏 26px 按钮不溢出。
+
+### 涉及文件
+- `src/components/sidebar/UnifiedTree.tsx`
+- `tests/search.browser.mjs`
+
+---
+
+## 2026-12-04 (6) — JSON 改为统一文本视图并增加参考 json-tools 的功能区
+
+### 用户要求
+> 「JSON不再区分编辑和预览， 改造为参照 C:\Users\xudong2.zhang\.ztools\plugins\json-tools 的文本视图功能区」
+> 「缩进使用4空格」
+> 「语法高亮好像不是很完善」
+
+### 改法
+- JSON 文件固定为单栏文本编辑器：标题栏隐藏排版/分屏/预览/目录/演示/导出，Cmd/Ctrl+3、Cmd/Ctrl+\ 等视图快捷键对 JSON 不生效。
+- 新增 JSON 工具栏：复制、格式化、压缩、排序（字段升/降序）、转义（转义/去转义/删除注释）、清空（原生二次确认），右侧显示有效/错误状态。
+- 操作直接通过 CodeMirror 事务写回，支持撤销并沿用现有自动保存；解析失败只提示，不改内容。
+- 格式化与排序统一 4 空格缩进，保留 CRLF/LF 和末尾换行；编辑器 `indentUnit` 同步为 4 空格。
+- 补齐 JSON 语法高亮：键名、字符串、数字、布尔、null、逗号/冒号、花括号/方括号分别使用主题 token；Markdown 语言保持原规则。
+- 删除旧的 JSON 树预览渲染器、iframe 样式和测试，预览组件不再处理 JSON。
+
+### 验证
+- 单元测试 276/276；JSON 操作新增 7 项用例（格式化、压缩、递归排序、转义往返、非法 JSON、注释删除）。
+- 浏览器回归全绿：JSON 单栏、工具栏真实改写、撤销、4 空格 facet、键名/数字/分隔符实际着色、错误状态、保存。
+- 真实窗口 21 项 E2E 通过：无预览 iframe / Markdown 视图按钮、格式化落盘、字段排序、非法状态、修复恢复、转义/去转义、预览快捷键无效。
+- `npm run build` 通过。
+
+### 涉及文件
+- `src/components/editor/JsonToolbar.tsx`、`src/components/editor/Editor.tsx`、`src/services/json-actions.ts`
+- `src/App.tsx`、`src/components/preview/Preview.tsx`、`public/preview-app.html`
+- `src/i18n/{en,zh-Hans,zh-Hant,ja,es}.json`
+- `tests/json-actions.test.mjs`、`tests/editor-revision.browser.mjs`、`tests/session-integration.test.mjs`、`scripts/test-browser.mjs`
+
+---
+
+## 2026-12-04 (5) — 修复“全部笔记”根节点常驻选中高亮
+
+### 用户要求
+> 「全部笔记干嘛一直被高亮着」
+
+### 根因
+- “全部笔记”根节点的 `backgroundColor` 被硬编码为 `var(--selection-bg)`，与真实选中态共用同一视觉令牌。
+- `onMouseLeave` 又恢复到 `var(--selection-bg)`，因此无论当前打开的是笔记还是文件夹，根节点始终呈现选中背景。
+
+### 改法
+- 根节点默认背景改为 `transparent`，鼠标移出后恢复透明；悬停仍使用 `var(--control-hover)` 提供操作反馈。
+- 不引入新的持久选中状态，笔记与文件夹的现有选中/右键临时高亮逻辑保持不变。
+- 计数列同步对齐：“全部笔记”使用与文件夹相同的固定宽度计数列，并在右侧预留同等操作按钮槽，避免根节点计数比子文件夹右移约 17.5px。
+
+### 验证
+- 新增浏览器回归先 RED：初始背景实测为 `var(--selection-bg)`，与透明预期不符。
+- 修复后同一回归 GREEN：初始透明、悬停反馈存在、移出后恢复透明。
+- 计数对齐回归先 RED：All Notes 右边缘 `341px`，子文件夹 `323.5px`；补齐固定计数列与操作槽后四行右边缘一致。
+- `npm run test:browser` 全绿，共 43 组结果。
+- `npm run verify` 通过：TypeScript、Node 267/267、Rust 165 passed/6 ignored、Vite 生产构建。
+
+### 涉及文件
+- `src/components/sidebar/UnifiedTree.tsx`
+- `tests/sidebar-folders.browser.mjs`、`scripts/test-browser.mjs`、`docs/testing/EDITOR_USAGE_TEST_PLAN.md`
+
+---
+
 ## 2026-12-04 (4) — 文件夹计数统一右对齐，兼容 Windows 路径分隔符
 
 ### 用户要求

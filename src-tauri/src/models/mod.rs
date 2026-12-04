@@ -30,6 +30,7 @@ pub struct NoteContent {
 pub struct Project {
     pub name: String,
     pub path: String,
+    pub modified_at: DateTime<Utc>,
     pub children: Vec<Project>,
     pub is_root: bool,
 }
@@ -56,6 +57,8 @@ pub struct AppConfig {
     pub code_font_family: String,
     pub show_sidebar: bool,
     pub show_notes_list: bool,
+    #[serde(default = "default_folder_sort")]
+    pub folder_sort: String,
     pub split_mode: String,
     pub auto_save_interval: u64,
     #[serde(default = "default_button_display")]
@@ -111,6 +114,7 @@ impl Default for AppConfig {
             code_font_family: "Menlo, monospace".to_string(),
             show_sidebar: true,
             show_notes_list: true,
+            folder_sort: default_folder_sort(),
             split_mode: "split".to_string(),
             auto_save_interval: 1500,
             button_display: "always".to_string(),
@@ -144,6 +148,10 @@ pub fn default_content_font_family() -> String {
 
 fn default_button_display() -> String {
     "always".to_string()
+}
+
+fn default_folder_sort() -> String {
+    "name".to_string()
 }
 
 fn default_utf8_encoding() -> String {

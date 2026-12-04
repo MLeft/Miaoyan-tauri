@@ -17,6 +17,8 @@ const chrome = spawn(binary, [
   '--window-size=1024,768', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 let socket;
+let framePump;
+let stopping = false;
 try {
   const endpoint = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Chrome debugging endpoint did not start')), 20000);
@@ -51,6 +53,35 @@ try {
     pending.set(id, { resolve, reject, timeout });
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
+  let previewFrameSession;
+  let evaluateMain;
+  let evaluatingFrame = false;
+  framePump = setInterval(async () => {
+    if (stopping || evaluatingFrame || !evaluateMain) return;
+    evaluatingFrame = true;
+    try {
+      if (!previewFrameSession) {
+        const { targetInfos } = await send('Target.getTargets');
+        const frame = targetInfos.find(target => target.type === 'iframe' && target.url.includes('/preview-app.html'));
+        if (!frame) return;
+        const attached = await send('Target.attachToTarget', { targetId: frame.targetId, flatten: true });
+        previewFrameSession = attached.sessionId;
+        await send('Runtime.enable', {}, previewFrameSession);
+      }
+      const requests = await evaluateMain("Object.entries(window.__cdpFramePending ?? {}).map(([id, value]) => ({ id, expression: value.expression }))");
+      for (const { id, expression } of requests) {
+        const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, previewFrameSession);
+        const value = result.result?.value;
+        const error = result.exceptionDetails?.exception?.description || result.exceptionDetails?.text;
+        await evaluateMain(`(() => { const pending = window.__cdpFramePending?.[${JSON.stringify(id)}]; if (!pending) return; delete window.__cdpFramePending[${JSON.stringify(id)}]; ${error ? `pending.reject(${JSON.stringify(error)});` : `pending.resolve(${JSON.stringify(value)});`} })()`);
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      evaluatingFrame = false;
+    }
+  }, 25);
+  framePump.unref();
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   await send('Page.enable', {}, sessionId);
@@ -73,6 +104,10 @@ try {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result?.value;
   };
+  evaluateMain = evaluate;
+  await evaluate(`window.__cdpFramePending = {}; window.__cdpFrameEvaluate = expression => new Promise((resolve, reject) => {
+    const id = crypto.randomUUID(); window.__cdpFramePending[id] = { resolve, reject, expression };
+  });`);
   const startupResult = await evaluate("import('/tests/app-shell.browser.mjs').then(test => test.testManualUpdateStartup())");
   const results = await evaluate("(async () => { const page = await import('/tests/pdf-lifecycle.browser.mjs'); const viewer = await import('/tests/pdf-viewer.browser.mjs'); const formatter = await import('/tests/formatter.browser.mjs'); const editor = await import('/tests/editor-revision.browser.mjs'); return [await page.testPdfPageLifecycle(), await page.testPdfPageLifecycle(5), await viewer.testPdfViewerFirstFrameAndRestore(), await formatter.testMarkdownFormatting(), await editor.testEditorRevision()]; })()");
   results.unshift(startupResult);
@@ -94,7 +129,14 @@ try {
     await evaluate("window.__newSubfolder?.cleanup?.()");
   }
   try {
+    await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.openNewSubfolderFixture())");
+    results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.verifyFolderTreeSorting())"));
+  } finally {
+    await evaluate("window.__newSubfolder?.cleanup?.()");
+  }
+  try {
     await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.openContextMenuFixture())");
+    results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.verifyAllNotesRootIsNotSelected())"));
     results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.verifyContextMenuTargetAndViewportPosition())"));
   } finally {
     await evaluate("window.__treeContextMenu?.cleanup?.()");
@@ -296,12 +338,17 @@ try {
   results.push(await runPreviewBrowser(send, sessionId));
   results.push(await runProductionBrowser(send, await evaluate("import('/src/stores/settings-store').then(module=>module.useSettingsStore.getState().config)")));
   if (results.some((result) => result?.passed !== true)) throw new Error(`Unexpected results: ${JSON.stringify(results)}`);
+  stopping = true;
+  clearInterval(framePump);
+  while (evaluatingFrame) await new Promise(resolve => setTimeout(resolve, 25));
   console.log(JSON.stringify({ passed: true, cases: results }, null, 2));
   await send('Browser.close');
 } catch (error) {
+  stopping = true;
   console.error(error);
   process.exitCode = 1;
 } finally {
+  clearInterval(framePump);
   socket?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {
     const exited = once(chrome, 'exit');

@@ -36,6 +36,7 @@ const defaultConfig: AppConfig = {
   code_font_family: 'Menlo, monospace',
   show_sidebar: true,
   show_notes_list: true,
+  folder_sort: 'name',
   split_mode: 'split',
   auto_save_interval: 1500,
   button_display: 'always',

@@ -279,6 +279,17 @@ export function SettingsDialog({ onClose }: Props) {
                   />
                 </Row>
 
+                <Row label={`${t('settings.folderSort')}:`}>
+                  <MacSelect
+                    value={config.folder_sort}
+                    onChange={(v) => updateConfig({ folder_sort: v as 'name' | 'modified' })}
+                    options={[
+                      { value: 'name', label: t('settings.folderSortName') },
+                      { value: 'modified', label: t('settings.folderSortModified') },
+                    ]}
+                  />
+                </Row>
+
                 <Row label={`${t('settings.theme')}:`}>
                   <MacSelect
                     value={config.theme}

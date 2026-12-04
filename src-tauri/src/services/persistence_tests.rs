@@ -257,6 +257,13 @@ fn a_deleted_source_can_still_recover_its_in_memory_draft_and_annotations() {
 }
 
 #[test]
+fn json_rename_preserves_extension_and_honors_explicit_json_title() {
+    let old = Path::new("C:/library/config.json");
+    assert_eq!(rename_leaf(old, "renamed").unwrap(), "renamed.json");
+    assert_eq!(rename_leaf(old, "renamed.JSON").unwrap(), "renamed.JSON");
+}
+
+#[test]
 fn plaintext_save_cannot_overwrite_an_encrypted_document_or_pdf() {
     let f = Fixture::new(); let s = f.service();
     for name in ["protected.md.encrypted", "binary.pdf"] {

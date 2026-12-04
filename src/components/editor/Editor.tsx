@@ -3,9 +3,10 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLi
 import { EditorState, Compartment, Annotation, Transaction } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { html } from '@codemirror/lang-html';
+import { json } from '@codemirror/lang-json';
 import { languages } from '@codemirror/language-data';
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
-import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle, bracketMatching, indentOnInput } from '@codemirror/language';
+import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle, bracketMatching, indentOnInput, indentUnit } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { searchKeymap } from '@codemirror/search';
 import { documentRenameTarget, useNotesStore } from '../../stores/notes-store';
@@ -28,6 +29,8 @@ import { useTranslation } from 'react-i18next';
 import { cleanTypography } from '../../services/typography-cleaner';
 import type { AppConfig } from '../../types';
 import { restoreEditorViewState, saveEditorViewState } from './editor-view-state';
+import { isJsonPath } from '../../utils/fileType';
+import { JsonToolbar } from './JsonToolbar';
 
 const historyCompartment = new Compartment();
 const themeCompartment = new Compartment();
@@ -147,11 +150,19 @@ function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' |
   }, { dark: isDark });
 }
 
-function getSyntaxHighlighting(codeFontFamily: string) {
+function getSyntaxHighlighting(codeFontFamily: string, jsonFile = false) {
   // 一个非 fallback 高亮器会取代默认高亮器；必须合并规则，
   // 否则设置代码字体会让整个编辑器失去原有语法着色。
   return syntaxHighlighting(HighlightStyle.define([
     ...defaultHighlightStyle.specs,
+    ...(jsonFile ? [
+      { tag: tags.propertyName, color: 'var(--syntax-title)' },
+      { tag: tags.string, color: 'var(--syntax-link)' },
+      { tag: tags.number, color: 'var(--syntax-gold)' },
+      { tag: tags.bool, color: 'var(--accent-icon)', fontWeight: '600' },
+      { tag: tags.null, color: 'var(--syntax-list)', fontStyle: 'italic' },
+      { tag: [tags.separator, tags.brace, tags.squareBracket], color: 'var(--editor-markup)' },
+    ] : []),
     { tag: tags.monospace, fontFamily: codeFontFamily },
   ]));
 }
@@ -185,6 +196,7 @@ export function Editor() {
     (config.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   const isHtmlFile = !!activeNote && /\.(html|htm)$/i.test(activeNote.path);
+  const isJsonFile = !!activeNote && isJsonPath(activeNote.path);
   // 超大 HTML（如 graphify 生成的依赖图，可达数 MB）不进 CodeMirror，
   // 否则语法高亮/折行会把主线程卡死，只保留预览
   const HTML_EDIT_LIMIT = 512 * 1024;
@@ -205,19 +217,21 @@ export function Editor() {
         bracketMatching(),
         // 不启用 highlightSelectionMatches：它每次光标移动都全文扫描匹配项，
         // 大文档下会明显拖慢输入
-        tabSnippets(),
-        langCompartment.of(isHtmlFile ? html() : markdown({ base: markdownLanguage, codeLanguages: languages })),
-        syntaxHighlightingCompartment.of(getSyntaxHighlighting(config.code_font_family)),
-        wikilinks(),
-        richPasteExtension(),
+        langCompartment.of(isJsonFile ? json() : isHtmlFile ? html() : markdown({ base: markdownLanguage, codeLanguages: languages })),
+        ...(isJsonFile ? [indentUnit.of('    ')] : []),
+        syntaxHighlightingCompartment.of(getSyntaxHighlighting(config.code_font_family, isJsonFile)),
+        ...(isJsonFile ? [] : [
+          tabSnippets(),
+          wikilinks(),
+          richPasteExtension(),
+          tableEditing(),
+          headingCopyExtension(),
+        ]),
         filePasteExtension(() => activeNote?.path ?? null),
-        tableEditing(),
-        headingCopyExtension(),
         imagePasteExtension(() => activeNote?.path ?? null, view => viewRef.current === view),
         imagePreviewExtension(() => activeNote?.path ?? null),
         keymap.of([
-          ...smartListKeymap,
-          ...textFormattingKeymap,
+          ...(isJsonFile ? [] : [...smartListKeymap, ...textFormattingKeymap]),
           ...defaultKeymap,
           ...historyKeymap,
           ...searchKeymap,
@@ -300,9 +314,9 @@ export function Editor() {
     if (!view) return;
     view.dispatch({ effects: [
       themeCompartment.reconfigure(getEditorTheme(isDark, config)),
-      syntaxHighlightingCompartment.reconfigure(getSyntaxHighlighting(config.code_font_family)),
+      syntaxHighlightingCompartment.reconfigure(getSyntaxHighlighting(config.code_font_family, isJsonFile)),
     ] });
-  }, [isDark, config.line_height, config.line_spacing, config.content_font_family, config.code_font_family, config.editor_font_size]);
+  }, [isDark, config.line_height, config.line_spacing, config.content_font_family, config.code_font_family, config.editor_font_size, isJsonFile]);
 
   // TOC / Preview → Editor scroll, sharing one cancellable echo-suppression reset.
   useEffect(() => {
@@ -381,7 +395,7 @@ export function Editor() {
   useEffect(() => {
     const clean = () => {
       const view = viewRef.current;
-      if (!view || !useNotesStore.getState().isDocumentWritable(useNotesStore.getState().activeTabPath ?? '')) return;
+      if (!view || isJsonPath(useNotesStore.getState().activeTabPath ?? '') || !useNotesStore.getState().isDocumentWritable(useNotesStore.getState().activeTabPath ?? '')) return;
       cleanTypographyInView(view);
     };
     const undoOutsideEditor = () => {
@@ -410,7 +424,7 @@ export function Editor() {
 
   const handleTitleCommit = useCallback(async () => {
     const trimmed = title.trim();
-    if (!trimmed || !activeNote || trimmed === activeNote.title || trimmed === activeNote.title.replace(/\.(md|markdown|txt)$/i, '')) return;
+    if (!trimmed || !activeNote || trimmed === activeNote.title || trimmed === activeNote.title.replace(/\.(md|markdown|txt|json)$/i, '')) return;
     try {
       const renamed = await useNotesStore.getState().withDocumentPathChange(activeNote.path, false, async () => {
         const newPath = await renameNote(activeNote.path, trimmed);
@@ -429,6 +443,13 @@ export function Editor() {
       e.preventDefault();
       (e.target as HTMLInputElement).blur();
     }
+  }, []);
+
+  const replaceJsonContent = useCallback((text: string) => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    view.focus();
   }, []);
 
   if (!activeNote) {
@@ -463,6 +484,12 @@ export function Editor() {
       />
       {encodingReadOnly && <div role="status" className="px-5 text-xs" style={{ color: 'var(--text-tertiary)' }}>非 UTF-8 笔记（{encodingReadOnly}），只读打开 / Non-UTF-8 note ({encodingReadOnly}), read-only</div>}
       {readOnly && !encodingReadOnly && <div role="status" className="px-5 text-xs" style={{ color: 'var(--text-tertiary)' }}>文档处理中（只读） / Document busy (read-only)</div>}
+      {isJsonFile && <JsonToolbar
+        content={activeContent}
+        readOnly={readOnly}
+        getContent={() => viewRef.current?.state.doc.toString() ?? activeContent}
+        onChange={replaceJsonContent}
+      />}
       {isHugeHtml ? (
         <div className="flex-1 min-h-0 flex items-center justify-center">
           <div className="text-center text-sm px-8" style={{ color: 'var(--text-tertiary)' }}>
@@ -474,14 +501,14 @@ export function Editor() {
       ) : (
         <div className="flex-1 min-h-0" ref={editorRef} />
       )}
-      <ContextMenu
+      {!isJsonFile && <ContextMenu
         x={contextMenu.x}
         y={contextMenu.y}
         visible={contextMenu.visible}
         onClose={handleCloseContextMenu}
         onAction={handleContextMenuAction}
         inTable={contextMenu.inTable}
-      />
+      />}
     </div>
   );
 }

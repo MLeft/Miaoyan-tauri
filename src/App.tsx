@@ -8,7 +8,7 @@ import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { TabBar } from './components/editor/TabBar';
 import { Preview } from './components/preview/Preview';
-import { isPdfPath } from './utils/fileType';
+import { isJsonPath, isPdfPath } from './utils/fileType';
 import { SettingsDialog } from './components/settings/SettingsDialog';
 import { PresentationMode } from './components/presentation/PresentationMode';
 import { TableOfContents } from './components/shared/TableOfContents';
@@ -167,6 +167,7 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
   const activeNotePath = useNotesStore((s) => s.activeNote?.path);
   const activeTitle = useNotesStore((s) => s.activeNote?.title || 'MiaoYan');
   const isPdfActive = !!activeNotePath && isPdfPath(activeNotePath);
+  const isJsonActive = !!activeNotePath && isJsonPath(activeNotePath);
   const { updateConfig } = useSettingsStore();
 
   const toggleSidebar = () => {
@@ -193,6 +194,7 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
       {/* 右侧按钮组 - 不设置 drag-region */}
       {/* Order mirrors original MiaoYan: List → Format → Split → Preview → Presentation */}
       <div className="flex items-center gap-0.5 px-2 flex-shrink-0">
+        {!isJsonActive && <>
         <ToolbarButton onClick={onFormat} title={`${t('toolbar.format')} (Cmd+Shift+L)`} disabled={isPdfActive}>
           <IconFormat />
         </ToolbarButton>
@@ -212,6 +214,7 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
         <ToolbarButton onClick={onToggleExport} title={`${t('toolbar.export')} (Cmd+Shift+E)`} disabled={isPdfActive}>
           <IconExport />
         </ToolbarButton>
+        </>}
         <ToolbarButton onClick={onOpenSettings} title={`${t('toolbar.settings')} (Cmd+,)`}>
           <IconSettings />
         </ToolbarButton>
@@ -229,6 +232,7 @@ function EditorPane() {
   const toggleToc = useEditorStore((s) => s.toggleToc);
   const activeNote = useNotesStore((s) => s.activeNote);
   const isPdfActive = !!activeNote && isPdfPath(activeNote.path);
+  const isJsonActive = !!activeNote && isJsonPath(activeNote.path);
   const { config } = useSettingsStore();
   const [showBacklinks, setShowBacklinks] = useState(false);
 
@@ -266,6 +270,10 @@ function EditorPane() {
           <div className="h-full">
             <PdfViewer key={activeNote!.path} path={activeNote!.path} />
           </div>
+        ) : isJsonActive ? (
+          <div className="h-full">
+            <Editor />
+          </div>
         ) : viewMode === 'split' ? (
           <Allotment>
             <Allotment.Pane minSize={300}>
@@ -285,13 +293,13 @@ function EditorPane() {
           </div>
         )}
         </Suspense>
-        {showToc && !isPdfActive && <TableOfContents onNavigate={handleTocNavigate} onClose={toggleToc} />}
+        {showToc && !isPdfActive && !isJsonActive && <TableOfContents onNavigate={handleTocNavigate} onClose={toggleToc} />}
       </div>
       <Backlinks
         noteTitle={activeNote?.title || ''}
         rootPath={config.storage_path}
         onNavigate={handleBacklinkNavigate}
-        visible={showBacklinks && !isPdfActive}
+        visible={showBacklinks && !isPdfActive && !isJsonActive}
       />
     </div>
   );
@@ -523,7 +531,7 @@ function AppContent() {
   const handleFormat = async () => {
     const store = useNotesStore.getState();
     const note = store.activeNote;
-    if (!note || isPdfPath(note.path) || /\.(html|htm)$/i.test(note.path)) return;
+    if (!note || isPdfPath(note.path) || isJsonPath(note.path) || /\.(html|htm)$/i.test(note.path)) return;
     const session = store.getDocumentSession(note.path);
     if (!session?.content || formatInFlight.current.has(session.identity)) return;
     const messages = formatMessages[useSettingsStore.getState().config.language] ?? formatMessages.en;
@@ -778,18 +786,19 @@ function AppContent() {
       const mod = e.metaKey || e.ctrlKey;
       const pdfActivePath = useNotesStore.getState().activeNote?.path;
       const pdfActive = !!pdfActivePath && isPdfPath(pdfActivePath);
+      const jsonActive = !!pdfActivePath && isJsonPath(pdfActivePath);
       if (mod && e.key === '1') {
         e.preventDefault();
         const cfg = useSettingsStore.getState().config;
         useSettingsStore.getState().updateConfig({ show_sidebar: !cfg.show_sidebar });
       }
       if (mod && e.key === 'n' && !e.shiftKey) { e.preventDefault(); handleNewNote(); }
-      if (mod && e.key === '3' && !pdfActive) { e.preventDefault(); const { viewMode, setViewMode } = useEditorStore.getState(); setViewMode(viewMode === 'preview' ? 'split' : 'preview'); }
-      if (mod && e.key === '4' && !pdfActive) { e.preventDefault(); setShowPresentation(p => !p); }
-      if (mod && e.key === '\\' && !pdfActive) { e.preventDefault(); const { viewMode, setViewMode } = useEditorStore.getState(); const modes: ViewMode[] = ['editor', 'split', 'preview']; const idx = modes.indexOf(viewMode); setViewMode(modes[(idx + 1) % modes.length]); }
+      if (mod && e.key === '3' && !pdfActive && !jsonActive) { e.preventDefault(); const { viewMode, setViewMode } = useEditorStore.getState(); setViewMode(viewMode === 'preview' ? 'split' : 'preview'); }
+      if (mod && e.key === '4' && !pdfActive && !jsonActive) { e.preventDefault(); setShowPresentation(p => !p); }
+      if (mod && e.key === '\\' && !pdfActive && !jsonActive) { e.preventDefault(); const { viewMode, setViewMode } = useEditorStore.getState(); const modes: ViewMode[] = ['editor', 'split', 'preview']; const idx = modes.indexOf(viewMode); setViewMode(modes[(idx + 1) % modes.length]); }
       if (mod && e.key === 'i' && e.altKey) { e.preventDefault(); window.dispatchEvent(new CustomEvent('toggle-backlinks')); }
       if (mod && e.key === ',') { e.preventDefault(); setShowSettings(true); }
-      if (mod && e.key === 'e' && e.shiftKey && !pdfActive) { e.preventDefault(); setShowExport(p => !p); }
+      if (mod && e.key === 'e' && e.shiftKey && !pdfActive && !jsonActive) { e.preventDefault(); setShowExport(p => !p); }
       if (mod && e.key === 'l' && e.shiftKey) {
         e.preventDefault();
         if (!pdfActive) handleFormat();

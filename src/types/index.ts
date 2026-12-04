@@ -25,6 +25,7 @@ export interface Project {
   path: string;
   children: Project[];
   is_root: boolean;
+  modified_at?: string;
   /** Discovery-only chunk: never replace an existing subtree. */
   scanning?: boolean;
 }
@@ -46,6 +47,7 @@ export interface AppConfig {
   code_font_family: string;
   show_sidebar: boolean;
   show_notes_list: boolean;
+  folder_sort: 'name' | 'modified';
   split_mode: 'editor' | 'preview' | 'split';
   auto_save_interval: number;
   button_display: 'always' | 'hover' | 'hide';

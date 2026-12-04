@@ -980,7 +980,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
     if (get().closing) return null;
     if (shouldActivate) invalidateOpen();
     const intent = navigationGeneration;
-    const filename = /\.(md|markdown|txt|html|htm)$/.test(title) ? title : `${title}.md`;
+    const filename = /\.(md|markdown|txt|html|htm|json)$/.test(title) ? title : `${title}.md`;
     let created: NoteMetadata | null = null;
     const done = await get().withDocumentPathChange(`${folder}/${filename}`, false, async () => {
       const note = await createNote(folder, title);
@@ -1282,7 +1282,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
     const known = get().notes.find(n => documentKey(n.path) === documentKey(path));
     const meta: NoteMetadata = known ?? {
       id: path, path,
-      title: slash.split('/').pop()?.replace(/\.(md|pdf)$/i, '') || 'Untitled',
+      title: slash.split('/').pop()?.replace(/\.(md|pdf|json)$/i, '') || 'Untitled',
       folder: slash.substring(0, slash.lastIndexOf('/')),
       created_at: new Date().toISOString(), modified_at: new Date().toISOString(),
       pinned: false, size: 0, is_encrypted: encryptedPath(path),

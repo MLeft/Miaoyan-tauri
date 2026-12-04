@@ -39,7 +39,9 @@ pub async fn get_projects(app: tauri::AppHandle, window: tauri::WebviewWindow, s
         let projects: Vec<_> = paths.into_iter().take_while(|_| !cancelled()).map(|path| {
             let project = Project {
                 name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-                path: path.to_string_lossy().into_owned(), children: Vec::new(), is_root: false,
+                path: path.to_string_lossy().into_owned(),
+                modified_at: storage::folder_modified_at(&path),
+                children: Vec::new(), is_root: false,
             };
             scan::emit(&app, "miaoyan://project-chunk", &scan_id, scan::ProjectDiscovery { project: &project, scanning: true });
             project
@@ -75,6 +77,7 @@ fn scan_extra_project(app: &tauri::AppHandle, f: String, scan_id: &str, run: &Sc
     if run.is_cancelled() || !pb.is_dir() { return Ok(None); }
     let mut project = Project {
         name: pb.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        modified_at: storage::folder_modified_at(&pb),
         path: f, children: Vec::new(), is_root: false,
     };
     scan::emit(&app, "miaoyan://project-chunk", &scan_id, scan::ProjectDiscovery { project: &project, scanning: true });

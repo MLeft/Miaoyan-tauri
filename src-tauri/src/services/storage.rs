@@ -106,6 +106,13 @@ pub fn root_scopes_overlap(removed: &Path, retained: &[PathBuf]) -> std::io::Res
     Ok(false)
 }
 
+pub(crate) fn folder_modified_at(path: &Path) -> DateTime<Utc> {
+    fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .map(DateTime::<Utc>::from)
+        .unwrap_or_else(|_| DateTime::<Utc>::from(std::time::UNIX_EPOCH))
+}
+
 pub fn read_directory_snapshot(root: &Path) -> std::io::Result<DirectorySnapshot> {
     match fs::metadata(root) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(DirectorySnapshot { project: None, notes: Vec::new() }),
@@ -132,7 +139,7 @@ pub fn read_directory_snapshot(root: &Path) -> std::io::Result<DirectorySnapshot
     fn project(path: &Path, directories: &std::collections::BTreeMap<PathBuf, Vec<PathBuf>>) -> Project {
         let mut children: Vec<_> = directories.get(path).into_iter().flatten().map(|child| project(child, directories)).collect();
         children.sort_by_key(|child| child.name.to_lowercase());
-        Project { path: path.to_string_lossy().into_owned(), name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(), children, is_root: false }
+        Project { path: path.to_string_lossy().into_owned(), name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(), modified_at: folder_modified_at(path), children, is_root: false }
     }
     notes.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
     Ok(DirectorySnapshot { project: Some(project(root, &children)), notes })
@@ -172,6 +179,7 @@ pub fn scan_projects(root_path: &Path, cancelled: &impl Fn() -> bool) -> std::io
             projects.push(Project {
                 name,
                 path: path.to_string_lossy().to_string(),
+                modified_at: folder_modified_at(&path),
                 children,
                 is_root: false,
             });
@@ -188,7 +196,7 @@ pub fn has_supported_ext(path: &Path) -> bool {
         .unwrap_or_default()
         .to_string_lossy()
         .to_lowercase();
-    matches!(ext.as_str(), "md" | "markdown" | "txt" | "html" | "htm" | "pdf")
+    matches!(ext.as_str(), "md" | "markdown" | "txt" | "html" | "htm" | "pdf" | "json")
         || is_encrypted_file(path)
 }
 
@@ -807,6 +815,7 @@ mod tests {
         let project = snapshot.project.unwrap();
         assert_eq!(project.children.len(), 1);
         assert_eq!(project.children[0].name, "deep");
+        assert_eq!(project.children[0].modified_at, DateTime::<Utc>::from(fs::metadata(root.join("deep")).unwrap().modified().unwrap()));
         assert_eq!(project.children[0].children[0].name, "more");
         #[cfg(any(unix, windows))] {
             directory_link(&root.join("deep"), &root.join("linked"));
@@ -847,14 +856,14 @@ mod tests {
             fs::create_dir_all(root.join(child)).unwrap();
         }
         for name in ["top.md", "Alpha/deep/book.PDF", "Alpha/secret.md.encrypted",
-            "zeta/page.html", ".hidden/no.md", "Trash/no.md", "node_modules/no.md", ".skip.md", "no.bin"] {
+            "zeta/page.html", "zeta/data.json", ".hidden/no.md", "Trash/no.md", "node_modules/no.md", ".skip.md", "no.bin"] {
             fs::write(root.join(name), b"synthetic").unwrap();
         }
         let mut progress = Vec::new();
         let notes = scan_notes_with_progress(&root, |n| progress.push(n), &|| false);
-        assert_eq!(notes.len(), 4);
-        assert_eq!(count_note_files(&root), 4);
-        assert_eq!(progress, vec![1, 2, 3, 4]);
+        assert_eq!(notes.len(), 5);
+        assert_eq!(count_note_files(&root), 5);
+        assert_eq!(progress, vec![1, 2, 3, 4, 5]);
         let encrypted = notes.iter().find(|n| n.is_encrypted).unwrap();
         assert_eq!(encrypted.title, "secret");
         assert_eq!(encrypted.folder, "Alpha");
@@ -864,11 +873,12 @@ mod tests {
         assert!(notes.windows(2).all(|n| n[0].modified_at >= n[1].modified_at));
         let projects = scan_projects(&root, &|| false).unwrap();
         assert_eq!(projects.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Alpha", "zeta"]);
+        assert_eq!(projects[0].modified_at, DateTime::<Utc>::from(fs::metadata(root.join("Alpha")).unwrap().modified().unwrap()));
         assert_eq!(projects[0].children[0].name, "deep");
         assert!(!projects[0].is_root);
         assert_eq!(scan_notes_in_folder(&root, &root).len(), 1);
         let snapshot = read_directory_snapshot(&root).unwrap();
-        assert_eq!(snapshot.notes.len(), 4);
+        assert_eq!(snapshot.notes.len(), 5);
         let encrypted = snapshot.notes.iter().find(|note| note.is_encrypted).unwrap();
         assert_eq!(encrypted.title, "secret");
         assert_eq!(encrypted.folder, "Alpha");

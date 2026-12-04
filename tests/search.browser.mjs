@@ -88,8 +88,15 @@ export async function checkNarrowSearchLayout() {
   const search = sidebar.querySelector('input[type="text"]');
   const searchBox = search.parentElement;
   const row = searchBox.parentElement;
-  const buttons = [i18n.t('sidebar.importMarkdown'), i18n.t('trash.title'), i18n.t('search.filter')]
+  const buttons = [i18n.t('search.filter'), i18n.t('sidebar.importMarkdown'), i18n.t('trash.title')]
     .map(label => [...row.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === label));
+  const labels = [...row.querySelectorAll('button')]
+    .map(button => button.getAttribute('aria-label'))
+    .filter(label => [i18n.t('search.filter'), i18n.t('sidebar.importMarkdown'), i18n.t('trash.title')].includes(label));
+  if (labels.join('|') !== [i18n.t('search.filter'), i18n.t('sidebar.importMarkdown'), i18n.t('trash.title')].join('|')) {
+    throw new Error(`Search action order is incorrect: ${JSON.stringify(labels)}`);
+  }
+  if (!buttons[1]?.querySelector('svg[data-icon="upload"]')) throw new Error('Import action does not use an upload icon');
   f.mount.style.width = '350px';
   await new Promise(requestAnimationFrame);
   const wideWidth = search.getBoundingClientRect().width;

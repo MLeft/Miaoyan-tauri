@@ -23,6 +23,7 @@ async function harness() {
     formatInFlight: { current: new Set() },
     formatMessages: { en: { busy: 'Formatting', done: 'Formatted', changed: 'Changed', failed: 'Format failed' } },
     isPdfPath: path => path.endsWith('.pdf'),
+    isJsonPath: path => path.endsWith('.json'),
     showToastEvent: (message, busy = false, type = 'success') => toasts.push({ message, busy, type }),
     setToastMessage() {}, setToastType: type => toasts.push({ type }), setToastVisible() {},
   });

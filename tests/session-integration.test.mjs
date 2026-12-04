@@ -44,7 +44,7 @@ function harness() {
         for (const [generation, search] of searches) if (generation < args.generation) search.resolve();
         return;
       case 'create_note': {
-        const path = args.folderPath + '/' + args.title + (/\.(md|markdown|txt|html|htm)$/.test(args.title) ? '' : '.md');
+        const path = args.folderPath + '/' + args.title + (/\.(md|markdown|txt|html|htm|json)$/.test(args.title) ? '' : '.md');
         disk.set(key(path), ''); return { ...note(path), disk_version: '' };
       }
       case 'delete_note': case 'delete_folder':
@@ -125,10 +125,10 @@ function editorStateFixture(h, path) {
   const empty = () => [];
   const bindings = { ...h.bindings, ...cmState, ...cmView, useEditorStore: h.editor,
     activeNote: note(path), activeContent: h.s().activeContent, config: h.settings.getState().config,
-    updateContent: h.s().updateContent, isHtmlFile: false, isDark: false,
+    updateContent: h.s().updateContent, isHtmlFile: false, isJsonFile: path.endsWith('.json'), isDark: false,
     lineNumbers: empty, highlightActiveLine: empty, highlightActiveLineGutter: empty,
     history: require('@codemirror/commands').history, indentOnInput: empty, bracketMatching: empty, tabSnippets: empty,
-    markdown: empty, markdownLanguage: {}, languages: [], syntaxHighlighting: empty,
+    markdown: empty, html: empty, json: empty, markdownLanguage: {}, languages: [], syntaxHighlighting: empty,
     HighlightStyle: require('@codemirror/language').HighlightStyle, tags: require('@lezer/highlight').tags,
     defaultHighlightStyle: require('@codemirror/language').defaultHighlightStyle, wikilinks: empty, richPasteExtension: empty, filePasteExtension: empty, headingCopyExtension: empty, imagePasteExtension: empty, imagePreviewExtension: empty, tableEditing: empty, tableIsActive: () => false, runTableCommand: () => false,
     smartListKeymap: [], textFormattingKeymap: [], defaultKeymap: [], historyKeymap: [], searchKeymap: [], indentWithTab: {},
@@ -168,7 +168,7 @@ function createEntry(h, kind) {
     ...h.bindings, contextMenu: { type: 'folder', project: { path: 'C:/isolated' } }, selectNote: h.s().selectNote,
     setRenamingNoteId() {}, setRenameNoteValue() {}, setContextMenu() {},
   }).handleNewFileInFolder;
-  const app = h.load.functions(source('App.tsx'), ['handleNewNote', 'handleDeepLink', 'handler'], { ...h.bindings, isPdfPath: () => false });
+  const app = h.load.functions(source('App.tsx'), ['handleNewNote', 'handleDeepLink', 'handler'], { ...h.bindings, isPdfPath: () => false, isJsonPath: () => false });
   if (kind === 'shortcut') return () => app.handler({ key: 'n', ctrlKey: true, shiftKey: false, preventDefault() {} });
   return kind === 'deep-link' ? () => app.handleDeepLink('miaoyan://new?title=created&content=deep-body') : app.handleNewNote;
 }
@@ -637,7 +637,7 @@ for (const entry of ['tree', 'shortcut-handler']) {
   test(`${entry} folder creation is excluded while its ancestor rename is pending`, async () => {
     const h = harness(); await h.open(A); h.store.setState({ activeFolder: 'C:/isolated' });
     const gate = h.hold('rename_folder'), moving = pathOperation(h, 'folder')(); await tick();
-    const bindings = { ...h.bindings, prompt: () => 'child', t: text => text, isPdfPath: () => false,
+    const bindings = { ...h.bindings, prompt: () => 'child', t: text => text, isPdfPath: () => false, isJsonPath: () => false,
       contextMenu: { type: 'folder', project: { path: 'C:/isolated' } }, setContextMenu() {}, dirCreateLocal() {},
       setRenamingFolderPath() {}, setRenameFolderValue() {} };
     if (entry === 'tree') await h.load.functions(source('components/sidebar/UnifiedTree.tsx'), ['createFolderAt', 'handleNewSubfolder'], bindings).handleNewSubfolder();

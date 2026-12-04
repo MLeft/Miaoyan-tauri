@@ -2,7 +2,7 @@
 
 > 面向接手本项目的 AI Agent。读完本文可直接上手开发，避免重复踩坑。
 > 配套文档：`dev_note/ai-dev-pitfalls.md`（具体踩坑案例库）。
-> 最后更新：2026-11-27（v1.0.45 发布；搜索筛选、外部打开保留搜索、快捷键创建位置、外部根嵌套归位、编辑区文楷默认）
+> 最后更新：2026-12-04（v1.0.48 发布；JSON 单栏文本视图与功能区、文件树按钮顺序、文件夹名称/时间排序）
 
 ---
 
@@ -99,7 +99,7 @@ Start-Process "$env:LOCALAPPDATA\MiaoYan\miaoyan.exe"
 
 > 注意：通过 API 直接创建的 tag 只存在于远端，本地 `git tag --list` 看不到，属正常。
 > 注意：tauri-action 以 `releaseDraft: true` 建 release；v1.0.36 起 workflow 的 `publish-release` job 在三平台构建全绿后自动转正（draft=false）。GitHub `releases/tags/{tag}` 端点**不返回 draft**（404），查 release id 须走 `releases?per_page=N` 列表端点按 tag_name 过滤。
-> 历史版本：v1.0.29（性能优化大包）、v1.0.30（批注侧边栏 + 按钮常显）、v1.0.31（.md 默认编辑器注册：双击/右键打开 + 设置开关）、v1.0.32（渐进加载：逐目录分块渲染 + 扫描分数进度 + 导入进度 Toast；日志迁至 ~/.miaoyan/log）、v1.0.33（外部文件夹增量导入/移除：零全扫、行与计数同帧更新、在途扫描双向迟到保护；Toast 样式对齐设计系统；dev_note CHANGES.md 启用）、v1.0.34（Toast 升级毛玻璃通知卡片：主题自适应磨砂表面 + 语义三态图标；设计方案 demo-toast.html 存档）、v1.0.35（文件/文件夹/TAB 三处右键菜单支持复制路径，五语言）、v1.0.36（文件夹菜单复制路径下移防误触；右键菜单视口内 clamp 不飘出窗口）、v1.0.37（重命名后旧文件名不再回弹；CI 自动转正 Draft Release）、v1.0.38（重命名闪现双标题修复）、v1.0.39（设置「关于」页 + CI 自动提取 CHANGES.md 作 Release 说明）、v1.0.40（新建/重命名/移动本地插行换行，目录树不再收起又展开）、v1.0.41（Windows 笔记库子文件夹可正常重命名/删除：根目录递归监听）、v1.0.42（目录树不再因单个文件变化整块刷新：丢弃父目录 Modify 噪音、结构变化走 fs-structure 增量应用、扫描期间新改动迟到保护）。v1.0.43（持久化重构：原子写 + 磁盘版本 CAS + 日记账/恢复横幅；目录快照复用缓存元数据（50k→0.2s）；扫描会话/lane 代际隔离与取消；流式搜索 + 搜索取消；批注边车读写版本校验；设置提交边界；五语言键集一致）；v1.0.44（修复沙箱预览正文字体回退：Tauri 资源协议只回主窗口 Origin 的 CORS 头，不透明沙箱 iframe 的 @font-face 请求被拒；子集字体内联 data URI 并加沙箱字体加载回归）。v1.0.45（搜索漏斗筛选：仅文件名/类型过滤；外部打开保留搜索；快捷键创建跟随最近选中文件夹；新建文件夹在外部根下也即时归位；编辑区默认仓耳今楷并自动迁移旧 ui-monospace）；v1.0.46（上游 V4 能力落地：主题工作室、应用内回收站、离线 PPT/打印 PDF、S3 上传、批量导入、富文本/表格/版本 diff/附件清理；新增本地 Studio MCP：18 个笔记/主题/设置工具、Bearer 鉴权、配置热更新）；v1.0.47（窗口最大化/恢复与 caption 可定制；TOC 导航修复；文件树单行、行内新建文件夹、右键高亮与视口菜单；全站 spacing 归队；窄侧栏搜索自适应；文件夹计数右对齐与 Windows 路径兼容；界面/内容/代码三套字体作用域及旧配置迁移；设置窗居中；新增完整编辑器测试计划与真实 Tauri smoke）。
+> 历史版本：v1.0.29（性能优化大包）、v1.0.30（批注侧边栏 + 按钮常显）、v1.0.31（.md 默认编辑器注册：双击/右键打开 + 设置开关）、v1.0.32（渐进加载：逐目录分块渲染 + 扫描分数进度 + 导入进度 Toast；日志迁至 ~/.miaoyan/log）、v1.0.33（外部文件夹增量导入/移除：零全扫、行与计数同帧更新、在途扫描双向迟到保护；Toast 样式对齐设计系统；dev_note CHANGES.md 启用）、v1.0.34（Toast 升级毛玻璃通知卡片：主题自适应磨砂表面 + 语义三态图标；设计方案 demo-toast.html 存档）、v1.0.35（文件/文件夹/TAB 三处右键菜单支持复制路径，五语言）、v1.0.36（文件夹菜单复制路径下移防误触；右键菜单视口内 clamp 不飘出窗口）、v1.0.37（重命名后旧文件名不再回弹；CI 自动转正 Draft Release）、v1.0.38（重命名闪现双标题修复）、v1.0.39（设置「关于」页 + CI 自动提取 CHANGES.md 作 Release 说明）、v1.0.40（新建/重命名/移动本地插行换行，目录树不再收起又展开）、v1.0.41（Windows 笔记库子文件夹可正常重命名/删除：根目录递归监听）、v1.0.42（目录树不再因单个文件变化整块刷新：丢弃父目录 Modify 噪音、结构变化走 fs-structure 增量应用、扫描期间新改动迟到保护）。v1.0.43（持久化重构：原子写 + 磁盘版本 CAS + 日记账/恢复横幅；目录快照复用缓存元数据（50k→0.2s）；扫描会话/lane 代际隔离与取消；流式搜索 + 搜索取消；批注边车读写版本校验；设置提交边界；五语言键集一致）；v1.0.44（修复沙箱预览正文字体回退：Tauri 资源协议只回主窗口 Origin 的 CORS 头，不透明沙箱 iframe 的 @font-face 请求被拒；子集字体内联 data URI 并加沙箱字体加载回归）。v1.0.45（搜索漏斗筛选：仅文件名/类型过滤；外部打开保留搜索；快捷键创建跟随最近选中文件夹；新建文件夹在外部根下也即时归位；编辑区默认仓耳今楷并自动迁移旧 ui-monospace）；v1.0.46（上游 V4 能力落地：主题工作室、应用内回收站、离线 PPT/打印 PDF、S3 上传、批量导入、富文本/表格/版本 diff/附件清理；新增本地 Studio MCP：18 个笔记/主题/设置工具、Bearer 鉴权、配置热更新）；v1.0.47（窗口最大化/恢复与 caption 可定制；TOC 导航修复；文件树单行、行内新建文件夹、右键高亮与视口菜单；全站 spacing 归队；窄侧栏搜索自适应；文件夹计数右对齐与 Windows 路径兼容；界面/内容/代码三套字体作用域及旧配置迁移；设置窗居中；新增完整编辑器测试计划与真实 Tauri smoke）；v1.0.48（JSON 文件单栏文本视图与工具栏：格式化/压缩/排序/转义/注释清理/清空，4 空格缩进与完整主题高亮；文件树搜索按钮改为筛选/导入/回收站并换上传图标；文件夹按名称或自身修改时间全局排序）。
 
 ---
 
@@ -164,6 +164,8 @@ Start-Process "$env:LOCALAPPDATA\MiaoYan\miaoyan.exe"
 - Toast：毛玻璃通知卡片（方案 B）：`var(--toast-surface)` 浅白磨砂/深深磨砂 + `backdrop-filter: blur(20px) saturate(1.6)` + 0.5px 发丝边 `var(--border)` + `shadow-lg` + 圆角 12；圆角方图标语义底色三态——success `--success-bg`+`--success-color` 勾、warning `--warning-bg`+`--warning-color` 叹号、busy `--accent-light`+accent spinner；`type` 经 `show-toast` 事件 `detail.type` / Toast prop 传入；禁止硬编码颜色（见 ai-dev-pitfalls.md #7）
 - TOC：初始化时序双保险刷新；文件监听带防抖
 - 侧边栏展开状态持久化
+- JSON：单栏文本视图，不接预览/分屏/Markdown 专属扩展；操作栏修改走 CodeMirror 事务（可撤销/自动保存），格式化与 `indentUnit` 固定 4 空格；语法高亮需覆盖 propertyName/number/null/separator/brace/squareBracket，Markdown 规则不变
+- 文件夹排序：`AppConfig.folder_sort`（name/modified）+ `sortProjectTree` 派生排序；`Project.modified_at` 由 Rust 文件夹 metadata 返回；不要为排序改写 store 中项目数组或触发重扫
 
 ---
 

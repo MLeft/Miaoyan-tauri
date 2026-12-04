@@ -88,22 +88,47 @@ export async function openFolderCountFixture() {
 
 export async function verifyFolderCountAlignment() {
   const f = window.__newSubfolder;
-  await until(() => ['Parent', 'Child', 'DownloadsRoot'].every(name => {
-    const row = [...f.mount.querySelectorAll('div.group')].find(element => element.querySelector('span.truncate')?.textContent === name);
+  const findRow = name => [...f.mount.querySelectorAll('div.cursor-pointer')]
+    .find(element => element.style.height === '30px' && element.innerText.trim().startsWith(name));
+  await until(() => ['All Notes', 'Parent', 'Child', 'DownloadsRoot'].every(name => {
+    const row = findRow(name);
     return row && /\d+/.test(row.innerText);
   }), 'Folder count rows did not render');
-  const rows = ['Parent', 'Child', 'DownloadsRoot'].map(name => {
-    const row = [...f.mount.querySelectorAll('div.group')].find(element => element.querySelector('span.truncate')?.textContent === name);
+  const rows = ['All Notes', 'Parent', 'Child', 'DownloadsRoot'].map(name => {
+    const row = findRow(name);
     const count = [...row.querySelectorAll('span')].find(element => /^\d+$/.test(element.textContent.trim()));
     if (!count) throw new Error(`Folder count missing: ${name}`);
     return { name, text: count.textContent.trim(), rect: count.getBoundingClientRect() };
   });
-  if (rows.map(row => row.text).join(',') !== '267,2,2036') throw new Error(`Unexpected recursive folder counts: ${JSON.stringify(rows)}`);
+  if (rows.map(row => row.text).join(',') !== '2303,267,2,2036') throw new Error(`Unexpected recursive folder counts: ${JSON.stringify(rows)}`);
   const rights = rows.map(row => row.rect.right);
   const widths = rows.map(row => row.rect.width);
   if (Math.max(...rights) - Math.min(...rights) > 0.5) throw new Error(`Folder counts are not right-aligned across normal and extra roots: ${JSON.stringify(rows.map(row => ({ name: row.name, right: row.rect.right, width: row.rect.width })))}`);
   if (Math.max(...widths) - Math.min(...widths) > 0.5) throw new Error(`Folder count column width is not stable: ${JSON.stringify(rows.map(row => ({ name: row.name, width: row.rect.width })))}`);
   return { passed: true, counts: rows.map(row => row.text), rightAligned: true, stableCountColumn: true };
+}
+
+export async function verifyFolderTreeSorting() {
+  const f = window.__newSubfolder;
+  const projects = [
+    { name: 'Zulu', path: `${rootPath}/Zulu`, modified_at: '2026-03-01T00:00:00Z', children: [], is_root: false },
+    { name: 'Alpha', path: `${rootPath}/Alpha`, modified_at: '2026-01-01T00:00:00Z', children: [], is_root: false },
+    { name: 'Mike', path: `${rootPath}/Mike`, modified_at: '2026-02-01T00:00:00Z', children: [], is_root: false },
+  ];
+  useNotesStore.setState({ projects, expandedFolders: projects.map(project => project.path), allNotesExpanded: true });
+  const names = ['Zulu', 'Alpha', 'Mike'];
+  const order = () => [...f.mount.querySelectorAll('div.cursor-pointer')]
+    .filter(element => element.style.height === '30px')
+    .map(element => ({ name: element.innerText.trim().split('\n')[0], top: element.getBoundingClientRect().top }))
+    .filter(row => names.includes(row.name))
+    .sort((left, right) => left.top - right.top)
+    .map(row => row.name);
+  const settings = useSettingsStore.getState();
+  useSettingsStore.setState({ config: { ...settings.config, folder_sort: 'name' } });
+  await until(() => order().join(',') === 'Alpha,Mike,Zulu', `Folder name sorting failed: ${JSON.stringify(order())}`);
+  useSettingsStore.setState({ config: { ...settings.config, folder_sort: 'modified' } });
+  await until(() => order().join(',') === 'Zulu,Mike,Alpha', `Folder time sorting failed: ${JSON.stringify(order())}`);
+  return { passed: true, nameOrder: 'Alpha,Mike,Zulu', modifiedOrder: 'Zulu,Mike,Alpha' };
 }
 
 const nestedUnderChild = () => {
@@ -224,6 +249,27 @@ export async function openContextMenuFixture() {
   };
   root.render(React.createElement(UnifiedTree));
   await until(() => mount.textContent.includes('Alpha.md') && mount.textContent.includes('Beta.md'), 'Context-menu fixture did not render notes');
+}
+
+export async function verifyAllNotesRootIsNotSelected() {
+  const f = window.__treeContextMenu;
+  const row = [...f.mount.querySelectorAll('div.cursor-pointer')]
+    .find(element => element.style.height === '30px' && element.innerText.trim().startsWith('All Notes'));
+  if (!row) throw new Error('All Notes root row missing');
+  if (row.style.backgroundColor !== 'transparent') {
+    throw new Error(`All Notes root starts selected: background=${row.style.backgroundColor || '<empty>'}`);
+  }
+  row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  await new Promise(requestAnimationFrame);
+  if (row.style.backgroundColor !== 'var(--control-hover)') {
+    throw new Error(`All Notes root hover feedback missing: background=${row.style.backgroundColor || '<empty>'}`);
+  }
+  row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+  await new Promise(requestAnimationFrame);
+  if (row.style.backgroundColor !== 'transparent') {
+    throw new Error(`All Notes root stays selected after hover: background=${row.style.backgroundColor || '<empty>'}`);
+  }
+  return { passed: true, initiallyTransparent: true, hoverFeedback: true, clearsAfterHover: true };
 }
 
 export async function verifyContextMenuTargetAndViewportPosition() {

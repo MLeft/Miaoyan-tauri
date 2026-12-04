@@ -1054,7 +1054,7 @@ pub fn validate_leaf(name: &str) -> Result<()> {
     Ok(())
 }
 fn suffix(name: &str) -> Option<&'static str> {
-    [".markdown.encrypted", ".html.encrypted", ".txt.encrypted", ".htm.encrypted", ".pdf.encrypted", ".md.encrypted", ".encrypted", ".markdown", ".html", ".htm", ".txt", ".pdf", ".md"].into_iter().find(|s| name.to_ascii_lowercase().ends_with(s))
+    [".markdown.encrypted", ".html.encrypted", ".txt.encrypted", ".htm.encrypted", ".pdf.encrypted", ".md.encrypted", ".encrypted", ".markdown", ".html", ".htm", ".txt", ".pdf", ".json", ".md"].into_iter().find(|s| name.to_ascii_lowercase().ends_with(s))
 }
 pub fn rename_leaf(old: &Path, title: &str) -> Result<String> {
     validate_leaf(title)?;

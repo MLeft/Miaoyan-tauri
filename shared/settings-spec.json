@@ -14,6 +14,7 @@
     "theme": ["system", "light", "dark"],
     "language": ["en", "zh-Hans", "zh-Hant", "es", "ja"],
     "split_mode": ["editor", "preview", "split"],
+    "folder_sort": ["name", "modified"],
     "button_display": ["always", "hover", "hide"],
     "preview_width": ["600", "800", "1000", "1200", "1400", "full"],
     "line_ending": ["lf", "crlf"],
@@ -22,7 +23,7 @@
   "mcpWritable": [
     "theme", "theme_id", "language",
     "ui_font_family", "content_font_family", "editor_font_size", "preview_font_size", "code_font_family", "show_sidebar", "show_notes_list", "split_mode",
-    "auto_save_interval", "button_display", "preview_width", "line_ending",
+    "folder_sort", "auto_save_interval", "button_display", "preview_width", "line_ending",
     "title_font_size", "presentation_font_size", "line_height", "line_spacing", "letter_spacing"
   ],
   "mcpBlocked": [

@@ -18,9 +18,10 @@ import { SyncStatusIndicator } from '../shared/SyncStatus';
 import { EncryptionDialog } from '../shared/EncryptionDialog';
 import { TrashDialog } from '../shared/TrashDialog';
 import { perfReport } from '../../services/perf';
-import { isPdfPath, noteMatchesSearchType } from '../../utils/fileType';
+import { isJsonPath, isPdfPath, noteMatchesSearchType } from '../../utils/fileType';
 import type { SearchFileType } from '../../utils/fileType';
 import { pathIdentity, isPathWithin } from '../../utils/path-identity';
+import { sortProjectTree } from '../../services/folder-sort';
 
 /* ── SVG Icons ── */
 const IconHome = () => (
@@ -34,8 +35,8 @@ const IconFolder = () => (
   </svg>
 );
 const IconImport = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+  <svg data-icon="upload" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 8 12 3 17 8" /><line x1="12" y1="3" x2="12" y2="15" />
   </svg>
 );
 const IconFile = () => (
@@ -65,6 +66,12 @@ const IconFileTxt = () => (
     <line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="16" y2="17" />
   </svg>
 );
+const IconFileJson = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
+    <path d="M9 13H7.5a1.5 1.5 0 0 0 0 3H9m1-5v6m3-6h2l-2 3h2m3-3v6" />
+  </svg>
+);
 /* PDF 文档图标（文档 + PDF 字样） */
 const IconFilePdf = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -82,6 +89,9 @@ function getFileTypeIcon(path: string): { icon: React.ReactNode; color: string }
   }
   if (lower.endsWith('.html') || lower.endsWith('.htm')) {
     return { icon: <IconFileHtml />, color: mono };
+  }
+  if (isJsonPath(lower)) {
+    return { icon: <IconFileJson />, color: mono };
   }
   if (lower.endsWith('.pdf')) {
     return { icon: <IconFilePdf />, color: mono };
@@ -161,12 +171,12 @@ function getParentPath(notePath: string): string {
 /* 判断是否为笔记文件路径（区分文件级事件与目录级事件） */
 function isNoteFilePath(p: string): boolean {
   const lower = p.toLowerCase();
-  return /\.(md|markdown|txt|html|htm|pdf)$/.test(lower) || lower.endsWith('.md.encrypted');
+  return /\.(md|markdown|txt|html|htm|pdf|json)$/.test(lower) || lower.endsWith('.md.encrypted');
 }
 
 
 function stripKnownExt(title: string): string {
-  return title.replace(/\.(md|markdown|txt)$/i, '');
+  return title.replace(/\.(md|markdown|txt|json)$/i, '');
 }
 
 /* ── 路径归一化：Windows 分隔符 / 大小写不敏感 / 去扩展长度前缀 ── */
@@ -428,7 +438,7 @@ export function UnifiedTree() {
   const handleImportFiles = useCallback(async () => {
     const storage = useSettingsStore.getState().config.storage_path;
     if (!storage) return;
-    const selected = await open({ multiple: true, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }] });
+    const selected = await open({ multiple: true, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }, { name: 'JSON', extensions: ['json'] }] });
     if (!selected) return;
     const sources = Array.isArray(selected) ? selected : [selected];
     try { await finishImport(await importMarkdown(storage, sources), storage); }
@@ -553,7 +563,7 @@ export function UnifiedTree() {
     const roots = [cfg.storage_path, ...(cfg.extra_folders || [])].filter(Boolean);
     if (!roots.some(r => isUnderPath(dirPath, r) && normPath(dirPath) !== normPath(r))) return;
     const parentPath = getParentPath(dirPath);
-    const node: Project = { name: baseName(dirPath), path: dirPath, children: [], is_root: false };
+    const node: Project = { name: baseName(dirPath), path: dirPath, modified_at: new Date().toISOString(), children: [], is_root: false };
     useNotesStore.setState(state => {
       // Only the storage root itself hosts top-level rows. Children of an
       // extra root belong under that root's node, which also sits on top.
@@ -1169,6 +1179,11 @@ export function UnifiedTree() {
     | { kind: 'folder'; project: Project; depth: number }
     | { kind: 'note'; note: NoteMetadata; depth: number };
 
+  const sortedProjects = useMemo(
+    () => sortProjectTree(projects, config.folder_sort),
+    [projects, config.folder_sort],
+  );
+
   const rows = useMemo<TreeRow[]>(() => {
     const out: TreeRow[] = [];
     if (!allNotesExpanded) return out;
@@ -1182,10 +1197,10 @@ export function UnifiedTree() {
         (notesByFolder[normPath(project.path)] || []).forEach(note => out.push({ kind: 'note', note, depth: depth + 1 }));
       }
     };
-    projects.forEach(p => walk(p, 0));
+    sortedProjects.forEach(p => walk(p, 0));
     (notesByFolder[normPath(config.storage_path)] || []).forEach(note => out.push({ kind: 'note', note, depth: 0 }));
     return out;
-  }, [allNotesExpanded, searchInput, folderMatchesSearch, expandedFolders, notesByFolder, projects, config.storage_path]);
+  }, [allNotesExpanded, searchInput, folderMatchesSearch, expandedFolders, notesByFolder, sortedProjects, config.storage_path]);
 
   const treeRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -1303,6 +1318,21 @@ export function UnifiedTree() {
           </div>
           <button
             type="button"
+            title={t('search.filter')}
+            aria-label={t('search.filter')}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(open => !open)}
+            className="flex items-center justify-center rounded-md flex-shrink-0"
+            style={{
+              width: 26, height: 26, border: 'none', cursor: 'pointer',
+              color: filtersActive ? 'var(--accent-icon)' : 'var(--text-tertiary)',
+              backgroundColor: filtersActive ? 'var(--accent-light)' : 'transparent',
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
+          </button>
+          <button
+            type="button"
             title={t('sidebar.importMarkdown')}
             aria-label={t('sidebar.importMarkdown')}
             onClick={() => void handleImportFiles()}
@@ -1320,21 +1350,6 @@ export function UnifiedTree() {
             style={{ width: 26, height: 26, border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)' }}
           >
             <IconTrash />
-          </button>
-          <button
-            type="button"
-            title={t('search.filter')}
-            aria-label={t('search.filter')}
-            aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen(open => !open)}
-            className="flex items-center justify-center rounded-md flex-shrink-0"
-            style={{
-              width: 26, height: 26, border: 'none', cursor: 'pointer',
-              color: filtersActive ? 'var(--accent-icon)' : 'var(--text-tertiary)',
-              backgroundColor: filtersActive ? 'var(--accent-light)' : 'transparent',
-            }}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
           </button>
           {filtersOpen && (
             <>
@@ -1396,12 +1411,12 @@ export function UnifiedTree() {
             height: '30px',
             fontSize: '14px',
             color: 'var(--text-primary)',
-            backgroundColor: 'var(--selection-bg)',
+            backgroundColor: 'transparent',
             borderRadius: 'var(--radius-selection)',
           }}
           onClick={() => setAllNotesExpanded(!allNotesExpanded)}
           onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--control-hover)'}
-          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--selection-bg)'}
+          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
         >
           <span className="w-3 h-3 flex items-center justify-center flex-shrink-0 opacity-50"
             onClick={(e) => { e.stopPropagation(); setAllNotesExpanded(!allNotesExpanded); }}>
@@ -1409,7 +1424,10 @@ export function UnifiedTree() {
           </span>
           <span className="flex-shrink-0"><IconHome /></span>
           <span className="font-medium" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('sidebar.allNotes')}</span>
-          <span className="ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)', flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
+          <div className="ml-auto flex flex-shrink-0 items-center gap-1">
+            <span className="w-10 text-right" style={{ fontSize: 12, color: 'var(--text-tertiary)', fontVariantNumeric: 'tabular-nums' }}>{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
+            <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center" />
+          </div>
         </div>
 
         {/* Tree content (virtualized: only visible rows are mounted) */}
