@@ -51,7 +51,7 @@ pub fn validate_patch(patch: &Map<String, Value>) -> Result<(), String> {
             if !choices.iter().any(|choice| choice == text) {
                 return Err(format!("`{key}` must be one of {choices:?}"));
             }
-        } else if matches!(key.as_str(), "editor_font_family" | "preview_font_family" | "code_font_family" | "theme_id") {
+        } else if matches!(key.as_str(), "ui_font_family" | "content_font_family" | "code_font_family" | "theme_id") {
             match value.as_str() {
                 Some(text) if !text.trim().is_empty() => {}
                 _ => return Err(format!("`{key}` must be a non-empty string")),
@@ -104,6 +104,6 @@ mod tests {
         // whitelist/type families, serde rejects "yes" in settings_update.
         assert!(validate_patch(&patch(json!({ "show_sidebar": "yes" }))).is_ok());
         assert!(validate_patch(&patch(json!({ "language": "klingon" }))).is_err());
-        assert!(validate_patch(&patch(json!({ "editor_font_family": "  " }))).is_err());
+        assert!(validate_patch(&patch(json!({ "content_font_family": "  " }))).is_err());
     }
 }

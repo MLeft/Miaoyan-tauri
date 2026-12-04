@@ -113,7 +113,7 @@ export function Backlinks({ noteTitle, rootPath, onNavigate, visible }: Backlink
         >
           {loading ? (
             <div className="px-4 py-3 text-sm" style={{ color: 'var(--text-tertiary)' }}>
-              Loading...
+              {t('common.loading')}
             </div>
           ) : backlinks.length === 0 ? (
             <div className="px-4 py-3 text-sm" style={{ color: 'var(--text-tertiary)' }}>

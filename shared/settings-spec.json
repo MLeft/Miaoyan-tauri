@@ -21,8 +21,7 @@
   },
   "mcpWritable": [
     "theme", "theme_id", "language",
-    "editor_font_family", "editor_font_size", "preview_font_family", "preview_font_size",
-    "code_font_family", "show_sidebar", "show_notes_list", "split_mode",
+    "ui_font_family", "content_font_family", "editor_font_size", "preview_font_size", "code_font_family", "show_sidebar", "show_notes_list", "split_mode",
     "auto_save_interval", "button_display", "preview_width", "line_ending",
     "title_font_size", "presentation_font_size", "line_height", "line_spacing", "letter_spacing"
   ],

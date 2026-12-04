@@ -78,13 +78,26 @@ try {
   results.unshift(startupResult);
   results.push(await evaluate("import('/tests/app-shell.browser.mjs').then(test => test.testManualUpdateStartup(true))"));
   results.push(await evaluate("import('/tests/app-shell.browser.mjs').then(test => test.testSearchKeepsFilterWhenOpeningPdf())"));
+  results.push(await evaluate("import('/tests/app-shell.browser.mjs').then(test => test.testTocContentFont())"));
   results.push(await evaluate("import('/tests/library-scans.browser.mjs').then(test => test.testLibraryScanScopes())"));
+  try {
+    await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.openFolderCountFixture())");
+    results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.verifyFolderCountAlignment())"));
+  } finally {
+    await evaluate("window.__newSubfolder?.cleanup?.()");
+  }
   try {
     await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.openNewSubfolderFixture())");
     results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.createSubfolderUnderChild())"));
     results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.createSubfolderUnderExtraRoot())"));
   } finally {
     await evaluate("window.__newSubfolder?.cleanup?.()");
+  }
+  try {
+    await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.openContextMenuFixture())");
+    results.push(await evaluate("import('/tests/sidebar-folders.browser.mjs').then(test => test.verifyContextMenuTargetAndViewportPosition())"));
+  } finally {
+    await evaluate("window.__treeContextMenu?.cleanup?.()");
   }
   const press = async (key, code) => {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code }, sessionId);
@@ -120,6 +133,17 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 }, sessionId);
     results.push(await evaluate("import('/tests/library-scans.browser.mjs').then(test => test.verifyExtraRemovalUnmount())"));
   } finally { await evaluate('window.__extraRemoval?.cleanup()'); }
+  try {
+    await evaluate("import('/tests/settings.browser.mjs').then(test => test.openSettingsFixture())");
+    results.push(await evaluate("import('/tests/settings.browser.mjs').then(test => test.verifySettingsCentered())"));
+    const point = await evaluate("import('/tests/settings.browser.mjs').then(test => test.settingsDragStart())");
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 }, sessionId);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x + 120, y: point.y + 40, button: 'left', buttons: 1 }, sessionId);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x + 120, y: point.y + 40, button: 'left', clickCount: 1 }, sessionId);
+    results.push(await evaluate("import('/tests/settings.browser.mjs').then(test => test.verifySettingsDragged())"));
+  } finally {
+    await evaluate("import('/tests/settings.browser.mjs').then(test => test.cleanupSettingsFixture())");
+  }
   try {
     await evaluate("import('/tests/settings.browser.mjs').then(test => test.openSettingsFixture())");
     await evaluate("import('/tests/settings.browser.mjs').then(test => test.focusThemeControl())");
@@ -174,6 +198,12 @@ try {
     results.push(await evaluate("import('/tests/recovery.browser.mjs').then(test => test.verifyRecoverySuccess())"));
   } finally {
     await evaluate("import('/tests/recovery.browser.mjs').then(test => test.cleanupRecoveryFixture())");
+  }
+  try {
+    await evaluate("import('/tests/search.browser.mjs').then(test => test.openSearchFixture())");
+    results.push(await evaluate("import('/tests/search.browser.mjs').then(test => test.checkNarrowSearchLayout())"));
+  } finally {
+    await evaluate('window.__searchFixture?.cleanup()');
   }
   try {
     await evaluate("import('/tests/search.browser.mjs').then(test => test.openSearchFixture())");

@@ -1,6 +1,7 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotesStore } from '../../stores/notes-store';
+import { useEditorStore } from '../../stores/editor-store';
 
 interface TocItem {
   level: number;
@@ -9,12 +10,38 @@ interface TocItem {
 }
 
 interface Props {
-  onNavigate: (line: number) => void;
+  onNavigate: (line: number, text: string) => void;
   onClose: () => void;
+}
+
+function IconClose() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
 }
 
 export function TableOfContents({ onNavigate, onClose }: Props) {
   const { t } = useTranslation();
+  const viewMode = useEditorStore(s => s.viewMode);
+  const editorScrollLine = useEditorStore(s => s.editorScrollLine);
+  const previewScrollLine = useEditorStore(s => s.previewScrollLine);
+  const [selectedLine, setSelectedLine] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const activeLine = viewMode === 'preview' ? previewScrollLine : editorScrollLine;
+    if (selectedLine !== null && Math.abs(activeLine - selectedLine) <= 2) setSelectedLine(null);
+  }, [editorScrollLine, previewScrollLine, selectedLine, viewMode]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
   // 窄订阅：只关注 TOC 需要的字段
   const activeContent = useNotesStore((s) => s.activeContent);
   const activeTabPath = useNotesStore((s) => s.activeTabPath);
@@ -62,10 +89,23 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
     return items;
   }, [deferredContent]);
 
+  const scrollLine = selectedLine ?? (viewMode === 'preview' ? previewScrollLine : editorScrollLine);
+  let activeIndex = -1;
+  headings.forEach((heading, index) => { if (heading.line <= scrollLine) activeIndex = index; });
+  useEffect(() => {
+    const item = activeRef.current;
+    const list = listRef.current;
+    if (!item || !list) return;
+    const itemRect = item.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    if (itemRect.top < listRect.top) list.scrollTop -= listRect.top - itemRect.top;
+    else if (itemRect.bottom > listRect.bottom) list.scrollTop += itemRect.bottom - listRect.bottom;
+  }, [activeIndex]);
+
   if (headings.length === 0) {
     return (
       <div
-        className="app-floating absolute right-4 top-4 z-10 w-[220px] py-2"
+        className="app-toc app-floating absolute right-4 top-4 z-10 w-[220px] py-2"
         style={{
           backgroundColor: 'var(--bg-secondary)',
           border: '0.5px solid var(--hairline)',
@@ -73,11 +113,11 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
           boxShadow: 'var(--shadow-md)',
         }}
       >
-        <div className="flex items-center justify-between px-3 pb-1">
-          <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.title')}</span>
-          <button onClick={onClose} className="mini-btn" aria-label={t('common.close', 'Close')} style={{ color: 'var(--text-tertiary)' }}>&times;</button>
+        <div className="flex items-center justify-between px-4 pt-1.5 pb-2">
+          <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)' }}>{t('toc.title')}</span>
+          <button onClick={onClose} className="mini-btn" aria-label={t('toc.close')} style={{ color: 'var(--text-tertiary)' }}><IconClose /></button>
         </div>
-        <p className="px-3 py-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.empty')}</p>
+        <p className="px-4 py-3 text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.empty')}</p>
       </div>
     );
   }
@@ -86,7 +126,7 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
 
   return (
     <div
-      className="app-floating absolute right-4 top-4 z-10 w-[220px] py-2 max-h-[60%] flex flex-col"
+      className="app-toc app-floating absolute right-4 top-4 z-10 w-[220px] py-2 max-h-[60%] flex flex-col"
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '0.5px solid var(--hairline)',
@@ -94,19 +134,23 @@ export function TableOfContents({ onNavigate, onClose }: Props) {
         boxShadow: 'var(--shadow-md)',
       }}
     >
-      <div className="flex items-center justify-between px-3 pb-1 flex-shrink-0">
-        <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{t('toc.title')}</span>
-        <button onClick={onClose} className="mini-btn" aria-label={t('common.close', 'Close')} style={{ color: 'var(--text-tertiary)' }}>&times;</button>
+      <div className="flex items-center justify-between px-4 pt-1.5 pb-2 flex-shrink-0" style={{ borderBottom: '1px solid var(--hairline)' }}>
+        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)' }}>{t('toc.title')}</span>
+        <button onClick={onClose} className="mini-btn" aria-label={t('toc.close')} style={{ color: 'var(--text-tertiary)' }}><IconClose /></button>
       </div>
-      <div className="overflow-y-auto py-0.5">
+      <div ref={listRef} className="overflow-y-auto py-0.5">
         {headings.map((heading, i) => (
           <button
             key={i}
-            onClick={() => onNavigate(heading.line)}
+            ref={i === activeIndex ? activeRef : undefined}
+            onClick={() => { setSelectedLine(heading.line); onNavigate(heading.line, heading.text); }}
+            aria-current={i === activeIndex ? 'location' : undefined}
             className="w-full text-left px-3 py-1 text-[13px] truncate btn-hover-transition"
             style={{
-              paddingLeft: `${(heading.level - minLevel) * 12 + 12}px`,
-              color: 'var(--text-secondary)',
+              paddingLeft: `${(heading.level - minLevel) * 12 + 16}px`,
+              color: i === activeIndex ? 'var(--text-primary)' : 'var(--text-secondary)',
+              fontWeight: i === activeIndex ? 500 : 400,
+              boxShadow: i === activeIndex ? 'inset 2px 0 0 var(--accent)' : 'none',
             }}
             onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--control-hover)'}
             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}

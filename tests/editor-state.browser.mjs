@@ -223,7 +223,7 @@ export async function testEditorFonts() {
     await select(view, 4, 1);
     const previous = view();
     await act(async () => useSettingsStore.setState(state => ({ config: { ...state.config,
-      editor_font_family: 'monospace', editor_font_size: 24, title_font_size: 32, letter_spacing: 3,
+      content_font_family: 'monospace', code_font_family: 'Monaco', editor_font_size: 24, title_font_size: 32, letter_spacing: 3,
     } })));
     await measured(view());
     expect(view() === previous && selectionIs(view, 4, 1), 'Font change recreated view or lost selection');
@@ -235,7 +235,13 @@ export async function testEditorFonts() {
     expect(store().activeContent === 'alpha', 'Font reconfiguration lost undo history');
     await act(async () => redo(view()));
     expect(store().activeContent === 'alpha!', 'Font reconfiguration lost redo history');
-  }, { config: { editor_font_family: 'serif', editor_font_size: 19, title_font_size: 27 } });
+    await type(view, '`x`\n```js\nconst answer = 42;\n```\n# Heading');
+    const tokens = [...mount.querySelectorAll('.cm-content span')];
+    const tokenFonts = tokens.map(el => ({ text: el.textContent, font: getComputedStyle(el).fontFamily }));
+    expect(tokenFonts.some(token => token.font.replace(/["']/g, '') === 'Monaco'), `Dynamic code font did not reach CodeMirror tokens: ${JSON.stringify(tokenFonts)}`);
+    const tokenDetails = tokens.map(el => ({ text: el.textContent, cls: el.className, weight: getComputedStyle(el).fontWeight, color: getComputedStyle(el).color }));
+    expect(tokens.some(el => el.textContent.trim() === 'Heading' && getComputedStyle(el).fontWeight === '700'), `Adding a scoped highlighter disabled default Markdown heading highlighting: ${JSON.stringify(tokenDetails)}`);
+  }, { config: { content_font_family: 'serif', code_font_family: 'Courier New', editor_font_size: 19, title_font_size: 27 } });
   return { passed: true, case: 'initial/dynamic editor and title fonts without history loss' };
 }
 

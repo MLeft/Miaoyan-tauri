@@ -129,7 +129,8 @@ function editorStateFixture(h, path) {
     lineNumbers: empty, highlightActiveLine: empty, highlightActiveLineGutter: empty,
     history: require('@codemirror/commands').history, indentOnInput: empty, bracketMatching: empty, tabSnippets: empty,
     markdown: empty, markdownLanguage: {}, languages: [], syntaxHighlighting: empty,
-    defaultHighlightStyle: {}, wikilinks: empty, richPasteExtension: empty, filePasteExtension: empty, headingCopyExtension: empty, imagePasteExtension: empty, imagePreviewExtension: empty, tableEditing: empty, tableIsActive: () => false, runTableCommand: () => false,
+    HighlightStyle: require('@codemirror/language').HighlightStyle, tags: require('@lezer/highlight').tags,
+    defaultHighlightStyle: require('@codemirror/language').defaultHighlightStyle, wikilinks: empty, richPasteExtension: empty, filePasteExtension: empty, headingCopyExtension: empty, imagePasteExtension: empty, imagePreviewExtension: empty, tableEditing: empty, tableIsActive: () => false, runTableCommand: () => false,
     smartListKeymap: [], textFormattingKeymap: [], defaultKeymap: [], historyKeymap: [], searchKeymap: [], indentWithTab: {},
     lastEditorContentRef: { current: h.s().activeContent }, lastEditorRevisionRef: { current: h.s().getDocumentRevision(path) },
     suppressEditorSync: { current: true },
@@ -637,8 +638,9 @@ for (const entry of ['tree', 'shortcut-handler']) {
     const h = harness(); await h.open(A); h.store.setState({ activeFolder: 'C:/isolated' });
     const gate = h.hold('rename_folder'), moving = pathOperation(h, 'folder')(); await tick();
     const bindings = { ...h.bindings, prompt: () => 'child', t: text => text, isPdfPath: () => false,
-      contextMenu: { type: 'folder', project: { path: 'C:/isolated' } }, setContextMenu() {}, dirCreateLocal() {} };
-    if (entry === 'tree') await h.load.functions(source('components/sidebar/UnifiedTree.tsx'), ['handleNewSubfolder'], bindings).handleNewSubfolder();
+      contextMenu: { type: 'folder', project: { path: 'C:/isolated' } }, setContextMenu() {}, dirCreateLocal() {},
+      setRenamingFolderPath() {}, setRenameFolderValue() {} };
+    if (entry === 'tree') await h.load.functions(source('components/sidebar/UnifiedTree.tsx'), ['createFolderAt', 'handleNewSubfolder'], bindings).handleNewSubfolder();
     else await h.load.functions(source('App.tsx'), ['handler'], bindings).handler({ key: 'N', ctrlKey: true, shiftKey: true, preventDefault() {} });
     assert.equal(h.calls.some(c => c.command === 'create_folder'), false);
     gate.resolve(); await moving;

@@ -584,10 +584,34 @@ pub fn get_config_dir() -> PathBuf {
         .join("miaoyan")
 }
 
+/// Older configs had separate editor/preview fonts. Preserve deliberate choices
+/// with preview priority; known port-artifact defaults fall back to the bundled face.
+fn migrate_font_scopes(value: &mut serde_json::Value) {
+    let Some(map) = value.as_object_mut() else { return };
+    let nonempty = |key: &str| map.get(key).and_then(serde_json::Value::as_str)
+        .map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
+    if map.get("content_font_family").and_then(serde_json::Value::as_str).unwrap_or("").trim().is_empty() {
+        let content = match (nonempty("preview_font_family"), nonempty("editor_font_family")) {
+            (Some(preview), _) if preview != "system-ui" => preview,
+            (_, Some(editor)) if editor != "ui-monospace" => editor,
+            _ => crate::models::default_content_font_family(),
+        };
+        map.insert("content_font_family".into(), serde_json::json!(content));
+    }
+    if map.get("ui_font_family").and_then(serde_json::Value::as_str).unwrap_or("").trim().is_empty() {
+        map.insert("ui_font_family".into(), serde_json::json!(crate::models::default_ui_font_family()));
+    }
+}
+
 pub fn load_config(path: &Path) -> Result<crate::models::AppConfig, String> {
     match fs::read_to_string(path) {
-        Ok(content) => serde_json::from_str(&content)
-            .map_err(|error| format!("Invalid configuration {}: {error}", path.display())),
+        Ok(content) => {
+            let mut value: serde_json::Value = serde_json::from_str(&content)
+                .map_err(|error| format!("Invalid configuration {}: {error}", path.display()))?;
+            migrate_font_scopes(&mut value);
+            serde_json::from_value(value)
+                .map_err(|error| format!("Invalid configuration {}: {error}", path.display()))
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(crate::models::AppConfig::default()),
         Err(error) => Err(format!("Cannot read configuration {}: {error}", path.display())),
     }
@@ -639,6 +663,27 @@ mod tests {
         config.storage_path = "isolated-library".to_string();
         fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
         assert_eq!(load_config(&path).unwrap().storage_path, "isolated-library");
+    }
+
+    #[test]
+    fn font_scopes_migrate_from_legacy_preview_then_editor() {
+        let dir = TestDirectory::new();
+        let path = dir.0.join("config.json");
+        let mut legacy = serde_json::to_value(crate::models::AppConfig::default()).unwrap();
+        let map = legacy.as_object_mut().unwrap();
+        map.remove("content_font_family");
+        map.remove("ui_font_family");
+        map.insert("preview_font_family".into(), serde_json::json!("Georgia"));
+        map.insert("editor_font_family".into(), serde_json::json!("Courier New"));
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let config = load_config(&path).unwrap();
+        assert_eq!(config.content_font_family, "Georgia");
+        assert!(!config.ui_font_family.is_empty());
+
+        let mut map = legacy.as_object_mut().unwrap();
+        map.remove("preview_font_family");
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(load_config(&path).unwrap().content_font_family, "Courier New");
     }
 
     // Scanning fixtures contain synthetic data only.

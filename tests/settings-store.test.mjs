@@ -107,7 +107,7 @@ test('invalid settings never enter the active configuration or persistence queue
   const original = store.getState().config;
   for (const partial of [
     { auto_save_interval: -1 }, { auto_save_interval: NaN }, { editor_font_size: 0 },
-    { preview_font_size: Infinity }, { editor_font_family: '' }, { line_ending: 'invalid' },
+    { preview_font_size: Infinity }, { content_font_family: '' }, { line_ending: 'invalid' },
   ]) {
     assert.equal(await store.getState().updateConfig(partial), false);
     assert.equal(store.getState().config, original);
@@ -146,27 +146,99 @@ test('configuration load errors remain visible instead of looking like a fresh i
 test('the legacy mono editor default migrates once to the signature font', async () => {
   const saved = [];
   const { store } = createSettings(async (command, args) => {
-    if (command === 'get_config') return { ...store.getState().config, editor_font_family: 'ui-monospace' };
-    if (command === 'save_config') { saved.push(args.config.editor_font_family); return; }
+    if (command === 'get_config') {
+      const legacy = { ...store.getState().config, editor_font_family: 'ui-monospace', preview_font_family: 'system-ui' };
+      delete legacy.content_font_family;
+      delete legacy.ui_font_family;
+      return legacy;
+    }
+    if (command === 'save_config') { saved.push(args.config.content_font_family); return; }
     throw new Error(`Unexpected command: ${command}`);
   });
   await store.getState().loadConfig();
-  assert.match(store.getState().config.editor_font_family, /TsangerJinKai02/);
+  assert.match(store.getState().config.content_font_family, /TsangerJinKai02/);
   await tick();
   assert.equal(saved.length, 1);
   assert.match(saved[0], /TsangerJinKai02/);
 });
 
-test('a deliberate editor font choice is never overwritten', async () => {
+test('a deliberate legacy editor font choice is preserved as content font', async () => {
   let writes = 0;
   const { store } = createSettings(async (command) => {
-    if (command === 'get_config') return { ...store.getState().config, editor_font_family: 'Courier New' };
+    if (command === 'get_config') {
+      const legacy = { ...store.getState().config, editor_font_family: 'Courier New', preview_font_family: 'system-ui' };
+      delete legacy.content_font_family;
+      delete legacy.ui_font_family;
+      return legacy;
+    }
     if (command === 'save_config') { writes++; return; }
     throw new Error(`Unexpected command: ${command}`);
   });
   await store.getState().loadConfig();
   await tick();
-  assert.equal(store.getState().config.editor_font_family, 'Courier New');
+  assert.equal(store.getState().config.content_font_family, 'Courier New');
+  assert.equal(writes, 1);
+});
+
+test('legacy font scopes migrate once with preview content taking priority', async () => {
+  const saved = [];
+  const { store } = createSettings(async (command, args) => {
+    if (command === 'get_config') {
+      const legacy = { ...store.getState().config, editor_font_family: 'Courier New', preview_font_family: 'Georgia' };
+      delete legacy.content_font_family;
+      delete legacy.ui_font_family;
+      return legacy;
+    }
+    if (command === 'save_config') { saved.push(args.config); return; }
+    throw new Error(`Unexpected command: ${command}`);
+  });
+  await store.getState().loadConfig();
+  await tick();
+  assert.equal(store.getState().config.content_font_family, 'Georgia');
+  assert.ok(store.getState().config.ui_font_family);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].content_font_family, 'Georgia');
+});
+
+test('existing scoped font configuration is preserved without a migration write', async () => {
+  let writes = 0;
+  const { store } = createSettings(async (command) => {
+    if (command === 'get_config') return { ...store.getState().config, content_font_family: 'Iowan Old Style', ui_font_family: 'Arial' };
+    if (command === 'save_config') { writes++; return; }
+    throw new Error(`Unexpected command: ${command}`);
+  });
+  await store.getState().loadConfig();
+  await tick();
+  assert.equal(store.getState().config.content_font_family, 'Iowan Old Style');
+  assert.equal(store.getState().config.ui_font_family, 'Arial');
+  assert.equal(writes, 0);
+});
+
+test('partial scoped font configuration only migrates the missing scope', async () => {
+  const saved = [];
+  const { store } = createSettings(async (command, args) => {
+    if (command === 'get_config') {
+      const legacy = { ...store.getState().config, content_font_family: 'Iowan Old Style', editor_font_family: 'Courier New' };
+      delete legacy.ui_font_family;
+      return legacy;
+    }
+    if (command === 'save_config') { saved.push(args.config); return; }
+    throw new Error(`Unexpected command: ${command}`);
+  });
+  await store.getState().loadConfig();
+  await tick();
+  assert.equal(store.getState().config.content_font_family, 'Iowan Old Style');
+  assert.ok(store.getState().config.ui_font_family);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].content_font_family, 'Iowan Old Style');
+});
+
+test('empty scoped fonts are rejected before persistence', async () => {
+  let writes = 0;
+  const { store } = createSettings(async () => { writes++; });
+  for (const partial of [{ content_font_family: ' ' }, { ui_font_family: '' }, { code_font_family: '' }]) {
+    assert.equal(await store.getState().updateConfig(partial), false);
+  }
   assert.equal(writes, 0);
 });
 

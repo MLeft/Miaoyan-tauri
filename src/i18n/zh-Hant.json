@@ -12,7 +12,8 @@
     "folders": "資料夾",
     "allNotes": "全部筆記",
     "newFolder": "新資料夾名稱：",
-    "importMarkdown": "匯入 Markdown"
+    "importMarkdown": "匯入 Markdown",
+    "untitledFolder": "新增資料夾"
   },
   "notesList": {
     "search": "搜尋...",
@@ -88,7 +89,8 @@
     "storagePath": "筆記位置",
     "theme": "外觀顏色",
     "language": "介面語言",
-    "fontFamily": "字體",
+    "fontFamily": "內容字體",
+    "uiFont": "介面字體",
     "fontSize": "字型大小",
     "autoSaveInterval": "自動儲存間隔",
     "splitMode": "編輯模式",
@@ -299,7 +301,8 @@
   },
   "toc": {
     "title": "目錄",
-    "empty": "沒有找到標題"
+    "empty": "沒有找到標題",
+    "close": "關閉"
   },
   "trash": {
     "title": "資源回收筒",
@@ -313,5 +316,8 @@
     "emptied": "資源回收筒已清空",
     "emptyFailed": "清空失敗",
     "close": "關閉"
+  },
+  "common": {
+    "loading": "載入中…"
   }
 }

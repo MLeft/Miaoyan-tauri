@@ -56,6 +56,7 @@ export function Preview() {
   const identity = useNotesStore(s => s.activeNote ? s.getDocumentSession(s.activeNote.path)?.identity : undefined);
   const editorScrollLine = useEditorStore(s => s.editorScrollLine);
   const viewMode = useEditorStore(s => s.viewMode);
+  const tocOpen = useEditorStore(s => s.showToc);
   const config = useSettingsStore(s => s.config);
   const path = activeNote?.path;
   const annotationWorkError = useNotesStore(s => s.getDocumentWork(path ?? '', 'annotation:')?.error ?? null);
@@ -64,6 +65,7 @@ export function Preview() {
   const [channel] = useState(() => crypto.randomUUID());
   const [iframeReady, setIframeReady] = useState(false);
   const port = useRef<MessagePort | null>(null);
+  const externalScrollUntil = useRef(0);
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null);
   const sent = useRef<PreviewSnapshot | null>(null);
   const parseSeq = useRef(0);
@@ -91,11 +93,12 @@ export function Preview() {
     return {
       light: maps.light,
       dark: maps.dark,
-      fontFamily: config.preview_font_family,
+      fontFamily: config.content_font_family,
+      codeFontFamily: config.code_font_family,
       fontSize: config.preview_font_size,
       isDark,
     };
-  }, [config.theme_id, config.custom_themes, config.preview_font_family, config.preview_font_size, isDark, themeRevision]);
+  }, [config.theme_id, config.custom_themes, config.content_font_family, config.code_font_family, config.preview_font_size, isDark, themeRevision]);
   const previewThemeRef = useRef(previewTheme);
   previewThemeRef.current = previewTheme;
 
@@ -182,9 +185,23 @@ export function Preview() {
   useEffect(() => {
     if (!iframeReady) return;
     const scope = sent.current;
+    if (performance.now() < externalScrollUntil.current) return;
     const raf = requestAnimationFrame(() => post({ type: 'scrollToLine', line: editorScrollLine }, scope));
     return () => cancelAnimationFrame(raf);
   }, [editorScrollLine, iframeReady, post]);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ line?: number; text?: string }>).detail;
+      const line = detail?.line;
+      if (!Number.isFinite(line) || (line as number) < 0) return;
+      // A TOC jump is authoritative for a moment; do not let the editor line
+      // echo (from an intermediate smooth-scroll report) pull it back.
+      externalScrollUntil.current = performance.now() + 2500;
+      post({ type: 'scrollToHeading', line, text: detail?.text ?? '' }, sent.current);
+    };
+    window.addEventListener('preview-scroll-to-heading', handler as EventListener);
+    return () => window.removeEventListener('preview-scroll-to-heading', handler as EventListener);
+  }, [post]);
 
   useEffect(() => { post({ type: 'setAnnotationMode', enabled: annotationMode }); }, [annotationMode, iframeReady, post]);
   useEffect(() => {
@@ -256,7 +273,9 @@ export function Preview() {
         if (updated !== null) store.updateDocumentContent(scope.path, updated, scope.revision);
         break;
       }
-      case 'previewScroll': window.dispatchEvent(new CustomEvent('preview-scroll-to-line', { detail: { line: value.line } })); break;
+      case 'previewScroll':
+        useEditorStore.getState().setPreviewScrollLine(Number(value.line));
+        window.dispatchEvent(new CustomEvent('preview-scroll-to-line', { detail: { line: value.line } })); break;
       case 'wikilink-navigate': window.dispatchEvent(new CustomEvent('wikilink-navigate', { detail: { title: value.title } })); break;
       case 'annotation-selection':
         if (!annotationState.current.ready || annotationState.current.busy || annotationWorkError) break;
@@ -395,12 +414,12 @@ export function Preview() {
         </div>}
         <div className="relative flex-1 min-h-0">
           <button onClick={toggleAnnotationMode} className="absolute top-2 z-40 rounded-md cursor-pointer flex items-center justify-center"
-            style={{ right: isHtmlFile ? 44 : 16, width: 28, height: 28, background: annotationMode ? 'var(--accent-icon, #2b6cb0)' : 'var(--bg-tertiary)', color: annotationMode ? '#fff' : 'var(--text-secondary)', border: '1px solid var(--border)' }}
+            style={{ right: tocOpen ? (isHtmlFile ? 276 : 248) : (isHtmlFile ? 44 : 16), width: 28, height: 28, background: annotationMode ? 'var(--accent-icon, #2b6cb0)' : 'var(--bg-tertiary)', color: annotationMode ? '#fff' : 'var(--text-secondary)', border: '1px solid var(--border)' }}
             title={annotationMode ? '关闭批注模式' : '开启批注模式'}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
             {annotations.length > 0 && <span className="absolute -top-1 -right-1 rounded-full flex items-center justify-center" style={{ width: 14, height: 14, background: '#d69e2e', color: '#fff', fontSize: 9, fontWeight: 700 }}>{annotations.length}</span>}
           </button>
-          {isHtmlFile && <button onClick={handleOpenInBrowser} className="absolute top-2 right-4 z-40 rounded-md cursor-pointer flex items-center justify-center" style={{ width: 28, height: 28, background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }} title="用系统浏览器打开">
+          {isHtmlFile && <button onClick={handleOpenInBrowser} className="absolute top-2 right-4 z-40 rounded-md cursor-pointer flex items-center justify-center" style={{ right: tocOpen ? 248 : 16, width: 28, height: 28, background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }} title="用系统浏览器打开">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
           </button>}
           <iframe ref={iframeRef} src={`/preview-app.html?v=2#channel=${encodeURIComponent(channel)}&parentOrigin=${encodeURIComponent(window.location.origin)}`} sandbox="allow-scripts allow-modals" referrerPolicy="no-referrer" className="w-full h-full border-none" title="preview" onLoad={handleIframeLoad} />

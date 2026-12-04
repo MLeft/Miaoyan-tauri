@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { listen } from '@tauri-apps/api/event';
@@ -20,7 +21,6 @@ import { perfReport } from '../../services/perf';
 import { isPdfPath, noteMatchesSearchType } from '../../utils/fileType';
 import type { SearchFileType } from '../../utils/fileType';
 import { pathIdentity, isPathWithin } from '../../utils/path-identity';
-import { formatNoteDate } from '../../services/date-format';
 
 /* ── SVG Icons ── */
 const IconHome = () => (
@@ -214,7 +214,7 @@ function rowStyle(depth: number, isActive: boolean, isNote = false): React.CSSPr
   return {
     paddingLeft: `${depth * 14 + 10 + (isNote ? 14 : 0)}px`,
     paddingRight: '8px',
-    height: isNote ? '44px' : '30px',
+    height: '30px',
     color: isActive ? 'var(--selection-text)' : 'var(--text-secondary)',
     backgroundColor: isActive ? (isNote ? 'var(--list-selection-bg)' : 'var(--selection-bg)') : 'transparent',
     borderRadius: 'var(--radius-selection)',
@@ -223,7 +223,7 @@ function rowStyle(depth: number, isActive: boolean, isNote = false): React.CSSPr
 }
 
 export function UnifiedTree() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const {
     projects, activeNote,
     selectNote,
@@ -886,7 +886,7 @@ export function UnifiedTree() {
   const notesByFolder = useMemo(() => {
     const map: Record<string, NoteMetadata[]> = {};
     for (const note of filteredNotes) {
-      const fp = getParentPath(note.path);
+      const fp = normPath(getParentPath(note.path));
       if (!map[fp]) map[fp] = [];
       map[fp].push(note);
     }
@@ -909,7 +909,7 @@ export function UnifiedTree() {
   }, [notesByFolder]);
 
   const countNotesIn = useCallback((folderPath: string) =>
-    folderCounts[folderPath] || 0, [folderCounts]);
+    folderCounts[normPath(folderPath)] || 0, [folderCounts]);
 
   /* ── Toggle folder expand ── */
   const toggleFolderExpand = useCallback((path: string) => {
@@ -1005,18 +1005,44 @@ export function UnifiedTree() {
   }, []);
 
   /* ── Folder context menu handlers ── */
+  const createFolderAt = useCallback(async (parentPath: string) => {
+    if (!parentPath) return;
+    const base = t('sidebar.untitledFolder');
+    let createdPath: string | null = null;
+    for (let attempt = 1; attempt <= 20 && !createdPath; attempt++) {
+      const name = attempt === 1 ? base : `${base} ${attempt}`;
+      try {
+        let path = '';
+        const accepted = await useNotesStore.getState().withDocumentPathChange(`${parentPath}/${name}`, true, async () => {
+          path = await createFolder(parentPath, name);
+          dirCreateLocal(path);
+        });
+        if (!accepted) return;
+        createdPath = stripExtendedPath(path);
+        const store = useNotesStore.getState();
+        if (!store.expandedFolders.includes(parentPath)) store.toggleExpandedFolder(parentPath);
+        setRenamingFolderPath(createdPath);
+        setRenameFolderValue(name);
+      } catch (error) {
+        const text = typeof error === 'object' && error ? JSON.stringify(error) : String(error);
+        const nameTaken = /exist|already|conflict|EEXIST|已存在/i.test(text);
+        if (!nameTaken) { console.error('Failed to create subfolder:', error); return; }
+        if (attempt === 20) console.error('Failed to create subfolder:', error);
+      }
+    }
+  }, [dirCreateLocal, t]);
+
   const handleNewSubfolder = useCallback(async () => {
     if (!contextMenu || contextMenu.type !== 'folder') return;
-    const name = prompt(t('sidebar.newFolder'));
-    if (!name) return;
-    try {
-      await useNotesStore.getState().withDocumentPathChange(`${contextMenu.project.path}/${name}`, true, async () => {
-        const newPath = await createFolder(contextMenu.project.path, name);
-        dirCreateLocal(newPath);
-      });
-    } catch (e) { console.error('Failed to create subfolder:', e); }
+    await createFolderAt(contextMenu.project.path);
     setContextMenu(null);
-  }, [contextMenu, dirCreateLocal, t]);
+  }, [contextMenu, createFolderAt]);
+
+  useEffect(() => {
+    const handler = () => { void createFolderAt(useNotesStore.getState().creationParent()); };
+    window.addEventListener('sidebar-new-folder', handler);
+    return () => window.removeEventListener('sidebar-new-folder', handler);
+  }, [createFolderAt]);
 
   const handleStartRenameFolder = useCallback(() => {
     if (!contextMenu || contextMenu.type !== 'folder') return;
@@ -1087,7 +1113,7 @@ export function UnifiedTree() {
 
   /* ── Render a note row ── */
   const renderNoteRow = (note: NoteMetadata, depth: number) => {
-    const isActive = activeNote?.id === note.id;
+    const isActive = activeNote?.id === note.id || (contextMenu?.type === 'note' && contextMenu.note.id === note.id);
     const isRenaming = renamingNoteId === note.id;
     const typeIcon = getFileTypeIcon(note.path);
     return (
@@ -1105,7 +1131,7 @@ export function UnifiedTree() {
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--control-hover)'; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.backgroundColor = 'transparent'; }}
       >
-        <span className="flex-shrink-0 flex items-center" style={{ color: typeIcon.color, opacity: 0.85, marginTop: 2 }}>{typeIcon.icon}</span>
+        <span className="flex-shrink-0 flex items-center" style={{ color: typeIcon.color, opacity: 0.85 }}>{typeIcon.icon}</span>
         {note.is_encrypted && <span className="flex-shrink-0" style={{ color: 'var(--text-tertiary)', opacity: 0.6 }}><IconLockSmall /></span>}
         {isRenaming ? (
           <input
@@ -1119,10 +1145,7 @@ export function UnifiedTree() {
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="flex flex-col min-w-0 flex-1" style={{ gap: 2 }}>
-            <span className="truncate" style={{ fontSize: 14, color: 'var(--text-primary)' }}>{note.title}</span>
-            <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{formatNoteDate(note.modified_at, i18n.language)}</span>
-          </span>
+          <span className="truncate min-w-0 flex-1" style={{ fontSize: 14, color: 'var(--text-primary)' }}>{note.title}</span>
         )}
       </div>
     );
@@ -1135,7 +1158,7 @@ export function UnifiedTree() {
     // Match folder name
     if (project.name.toLowerCase().includes(q)) return true;
     // Match notes directly in this folder
-    const notes = notesByFolder[project.path] || [];
+    const notes = notesByFolder[normPath(project.path)] || [];
     if (notes.length > 0) return true;
     // Recursively check child folders
     return project.children.some(child => folderMatchesSearch(child, query));
@@ -1156,11 +1179,11 @@ export function UnifiedTree() {
       const isExpanded = q ? true : expandedFolders.includes(project.path);
       if (isExpanded) {
         project.children.forEach(child => walk(child, depth + 1));
-        (notesByFolder[project.path] || []).forEach(note => out.push({ kind: 'note', note, depth: depth + 1 }));
+        (notesByFolder[normPath(project.path)] || []).forEach(note => out.push({ kind: 'note', note, depth: depth + 1 }));
       }
     };
     projects.forEach(p => walk(p, 0));
-    (notesByFolder[config.storage_path] || []).forEach(note => out.push({ kind: 'note', note, depth: 0 }));
+    (notesByFolder[normPath(config.storage_path)] || []).forEach(note => out.push({ kind: 'note', note, depth: 0 }));
     return out;
   }, [allNotesExpanded, searchInput, folderMatchesSearch, expandedFolders, notesByFolder, projects, config.storage_path]);
 
@@ -1168,7 +1191,7 @@ export function UnifiedTree() {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => treeRef.current,
-    estimateSize: (index) => (rows[index]?.kind === 'note' ? 44 : 30),
+    estimateSize: () => 30,
     overscan: 20,
   });
 
@@ -1176,7 +1199,7 @@ export function UnifiedTree() {
   const renderFolderRow = (project: Project, depth: number) => {
     const query = searchInput.trim();
     const isExpanded = query ? true : expandedFolders.includes(project.path);
-    const isActive = false;
+    const isActive = contextMenu?.type === 'folder' && pathIdentity(contextMenu.project.path) === pathIdentity(project.path);
     const isRenaming = renamingFolderPath === project.path;
     const noteCount = countNotesIn(project.path);
 
@@ -1228,30 +1251,34 @@ export function UnifiedTree() {
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="truncate">{project.name}</span>
+          <span className="truncate min-w-0 flex-1">{project.name}</span>
         )}
-        {noteCount > 0 && (
-          <span className="flex-shrink-0 ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{noteCount}</span>
-        )}
-        {config.extra_folders.includes(project.path) && (
-          <button
-            className="flex-shrink-0 opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-0.5"
-            style={{ color: 'var(--text-tertiary)' }}
-            disabled={savingSettings}
-            onClick={async (e) => {
-              e.stopPropagation();
-              const settings = useSettingsStore.getState();
-              const desired = settings.draftConfig ?? settings.config;
-              const newFolders = desired.extra_folders.filter(folder => pathIdentity(folder) !== pathIdentity(project.path));
-              if (await settings.updateConfig({ extra_folders: newFolders })) await removeFolderLocal(project.path);
-            }}
-            title="Remove from tree (keeps local files)"
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        )}
+        <div className="ml-auto flex flex-shrink-0 items-center gap-1">
+          {noteCount > 0 && (
+            <span className="w-10 text-right" style={{ fontSize: 12, color: 'var(--text-tertiary)', fontVariantNumeric: 'tabular-nums' }}>{noteCount}</span>
+          )}
+          <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
+            {config.extra_folders.includes(project.path) && (
+              <button
+                className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity p-0"
+                style={{ color: 'var(--text-tertiary)' }}
+                disabled={savingSettings}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const settings = useSettingsStore.getState();
+                  const desired = settings.draftConfig ?? settings.config;
+                  const newFolders = desired.extra_folders.filter(folder => pathIdentity(folder) !== pathIdentity(project.path));
+                  if (await settings.updateConfig({ extra_folders: newFolders })) await removeFolderLocal(project.path);
+                }}
+                title="Remove from tree (keeps local files)"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            )}
+          </span>
+        </div>
       </div>
     );
   };
@@ -1259,18 +1286,18 @@ export function UnifiedTree() {
   return (
     <div className="app-sidebar h-full flex flex-col border-r sidebar-transition" style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--hairline)' }}>
       {/* Search + Actions */}
-      <div className="px-2 pt-2 pb-1">
+      <div className="px-3 pt-2.5 pb-1.5">
         <div className="relative flex items-center gap-1">
-          <div className="flex-1 flex items-center gap-1.5 px-2"
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 px-2.5"
             style={{ backgroundColor: 'var(--field-fill)', height: '28px', borderRadius: 'var(--radius-field)', border: '0.5px solid var(--hairline)' }}>
-            <span style={{ color: 'var(--text-tertiary)' }}><IconSearch /></span>
+            <span className="flex-shrink-0" style={{ color: 'var(--text-tertiary)' }}><IconSearch /></span>
             <input
               ref={searchRef}
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('notesList.search')}
-              className="flex-1 bg-transparent outline-none"
+              className="flex-1 min-w-0 w-0 bg-transparent outline-none"
               style={{ color: 'var(--text-primary)', fontSize: 13 }}
             />
           </div>
@@ -1381,8 +1408,8 @@ export function UnifiedTree() {
             {allNotesExpanded ? <IconChevronDown /> : <IconChevronRight />}
           </span>
           <span className="flex-shrink-0"><IconHome /></span>
-          <span className="font-medium">{t('sidebar.allNotes')}</span>
-          <span className="ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
+          <span className="font-medium" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{t('sidebar.allNotes')}</span>
+          <span className="ml-auto" style={{ fontSize: 12, color: 'var(--text-tertiary)', flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scanning ? (scanTotal > 0 ? `${allNotes.length}/${Math.max(scanTotal, allNotes.length)}` : `${allNotes.length}/…`) : allNotes.length}</span>
         </div>
 
         {/* Tree content (virtualized: only visible rows are mounted) */}
@@ -1408,7 +1435,7 @@ export function UnifiedTree() {
         </div>}
         {/* Loading / Empty */}
         {isLoading && allNotes.length === 0 ? (
-          <div className="flex items-center justify-center h-12 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>Loading...</div>
+          <div className="flex items-center justify-center h-12 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>{t('common.loading')}</div>
         ) : filteredNotes.length === 0 && searchInput.trim() && searchStatus === 'idle' ? (
           <div className="flex items-center justify-center h-12 text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
             {t('notesList.noResults')}
@@ -1417,7 +1444,7 @@ export function UnifiedTree() {
       </div>
 
       {/* Context Menu */}
-      {contextMenu && (
+      {contextMenu && createPortal(
         <div
           ref={menuRef}
           className="app-floating fixed z-[9999] rounded-lg px-1 py-1 min-w-[160px]"
@@ -1551,7 +1578,8 @@ export function UnifiedTree() {
               </div>
             </>
           )}
-        </div>
+        </div>,
+        document.body
       )}
 
       {showTrash && <TrashDialog onClose={() => setShowTrash(false)} onChanged={() => { void handleRefreshAll(); }} />}

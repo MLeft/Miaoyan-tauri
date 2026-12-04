@@ -105,15 +105,6 @@ export const SHARED_TOKEN_GROUPS: ThemeTokenGroup[] = [
     ]
   },
   {
-    id: 'typography',
-    title: '字体',
-    tokens: [
-      { key: '--font-sans', label: '界面字体', hint: 'CSS font-family 栈' },
-      { key: '--font-content', label: '内容字体', hint: '正文/品牌字标' },
-      { key: '--font-code', label: '代码字体' }
-    ]
-  },
-  {
     id: 'shape',
     title: '形状',
     tokens: [

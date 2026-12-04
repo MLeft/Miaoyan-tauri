@@ -227,3 +227,33 @@
 **根因**：`McpContext` 持有 `Option<tauri::AppHandle>`。任何测试构造/析构它都会把 AppHandle 的 Drop 胶水链接进测试二进制，从而带入 Tauri 的 GUI/窗口栈（user32/gdi32/comctl32/dwmapi）；该组合在本机与终端安全注入冲突，进程在 `main` 之前就被加载器判失败。
 
 **修法**：上下文与 Tauri 解耦——`McpContext` 只保存 `Option<Arc<dyn Fn(&AppConfig) + Send + Sync>>` 回调；`from_app` 与全部 Tauri 生命周期/命令放在 `#[cfg(not(test))]`，`lib.rs::run()` 也条件编译。验证：`cargo test --lib` 可正常装载执行。
+
+---
+
+## 17. `backdrop-filter` 祖先改变 `position: fixed` 的包含块
+
+**问题**：文件树右键菜单使用 `position: fixed; left: clientX; top: clientY`，在液态玻璃主题下仍相对侧栏偏移，点击点与菜单顶边相差标题栏/侧栏顶部的高度。
+
+**根因**：非 `none` 的 `backdrop-filter` 会为后代建立固定定位包含块；菜单 DOM 挂在带毛玻璃效果的 `.app-sidebar` 内，因此 `fixed` 不再相对视口。
+
+**解决方案**：右键菜单、Tooltip 等必须贴合视口坐标的浮层用 `createPortal` 挂到 `document.body`；保留边缘避让 clamp。回归需在启用 `backdrop-filter` 的主题下断言菜单父节点与坐标。
+
+---
+
+## 18. Windows 路径分隔符未归一化导致目录计数漏算
+
+**问题**：Rust 返回的目录路径使用 `\`，笔记元数据父路径可能使用 `/` 或带 `\?\` 前缀；直接作为 Map key 查找时，主库目录计数与笔记行偶尔全部消失。
+
+**根因**：路径身份判断使用了原始字符串，未统一分隔符、大小写与扩展路径前缀。
+
+**解决方案**：所有目录分组、递归计数、笔记归属与额外根匹配统一走一个 `normPath`/`pathIdentity`；浏览器回归直接构造 Windows 笔记路径配 `/` 目录路径的混合样例，实机再验证真实库计数。
+
+---
+
+## 19. Tailwind v4 的未分层 reset 压过 utilities
+
+**问题**：组件写了 `px-4`、`px-3`、`mt-*` 但计算样式仍为 0，标题、搜索框、目录项出现贴边。
+
+**根因**：`globals.css` 中未分层的 `* { margin:0; padding:0 }` 优先级高于 `@layer utilities`，Tailwind v4 生成的间距规则被全局 reset 压过。
+
+**解决方案**：reset 放入 `@layer base`，让 utilities 正常覆盖；精确间距仍优先使用设计 token/工具类。回归断言 computed padding，而不是只看 class 是否存在。

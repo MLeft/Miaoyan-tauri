@@ -45,7 +45,7 @@
   }
 
   @font-face {
-    font-family: 'TsangerJinKai02';
+    font-family: 'TsangerJinKai02-W04';
     font-display: fallback;
     /* 子集化 woff2（基于全部笔记实际字符集，覆盖 1956 字符）：
        原全量 ttf 18MB，每次预览加载都要下载+解析，是打开/切换笔记卡顿的重要原因；
@@ -424,9 +424,10 @@ function applyHostTheme(theme) {
   if (font.indexOf('TsangerJinKai02') !== -1 && font.indexOf('TsangerJinKai02-W04') === -1) {
     font = "'TsangerJinKai02-W04', " + font;
   }
+  var codeFont = typeof theme.codeFontFamily === 'string' && theme.codeFontFamily.trim() ? theme.codeFontFamily.trim() : 'Menlo, monospace';
   var size = Number(theme.fontSize);
   var fontSize = Number.isFinite(size) && size >= 8 && size <= 48 ? size + 'px' : '16px';
-  style.textContent = ':root{' + declarations(theme.light) + '--text-font: ' + font + ';}' +
+  style.textContent = ':root{' + declarations(theme.light) + '--text-font: ' + font + ';--code-text-font: ' + codeFont + ';}' +
     'html.darkmode{' + declarations(theme.dark) + '}' +
     'html, body, #write, .heti { font-family: var(--text-font); }' +
     '.heti { font-size: ' + fontSize + '; line-height: 1.64; letter-spacing: 0.02em; }';
@@ -550,6 +551,22 @@ document.addEventListener('DOMContentLoaded', function() {
     return a.line + (b.line - a.line) * (scrollY - a.top) / (b.top - a.top);
   }
 
+  function scrollToHeading(line, text) {
+    var headings = document.querySelectorAll('#write h1, #write h2, #write h3, #write h4, #write h5, #write h6');
+    var exact = null;
+    for (var i = 0; i < headings.length; i++) {
+      var heading = headings[i];
+      if (text && heading.textContent.trim() !== text) continue;
+      var source = parseInt(heading.getAttribute('data-sourcepos') || '', 10);
+      if (!text || !Number.isFinite(source) || Math.abs(source - line) <= 1) { exact = heading; break; }
+      if (!exact) exact = heading;
+    }
+    if (!exact) return scrollToLine(line);
+    suppressUntil = Date.now() + 1800;
+    var targetY = exact.getBoundingClientRect().top + (window.pageYOffset || 0) - 12;
+    window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+  }
+
   function scrollToLine(line) {
     if (anchors.length === 0) return;
     var first = anchors[0], last = anchors[anchors.length - 1];
@@ -568,8 +585,9 @@ document.addEventListener('DOMContentLoaded', function() {
       var frac = (b.line === a.line) ? 0 : (line - a.line) / (b.line - a.line);
       targetY = a.top + (b.top - a.top) * frac;
     }
-    // Suppress scroll reporting for duration of smooth scroll (approx 400ms)
-    suppressUntil = Date.now() + 400;
+    // Suppress scroll reporting while the smooth scroll settles; reporting an
+    // intermediate line would echo back through the editor and freeze the jump.
+    suppressUntil = Date.now() + 1800;
     window.scrollTo({ top: targetY, behavior: 'smooth' });
   }
 
@@ -596,6 +614,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.__miaoyanSync = {
     rebuild: rebuildAnchors,
     scrollToLine: scrollToLine,
+    scrollToHeading: scrollToHeading,
     lineForScroll: lineForScroll
   };
 })();
@@ -620,7 +639,8 @@ window.addEventListener('message', function(e) {
     if (data.type === 'setTheme' && data.theme) { applyHostTheme(data.theme); return; }
     if (data.type === 'preview-find' && ['open', 'close', 'next', 'prev'].includes(data.action)) { window.__miaoyanFind?.(data.action); return; }
     if (data.type === 'preview-print') { window.print(); return; }
-    if (data.type === 'scrollToLine' && Number.isFinite(data.line) && data.line >= 0) window.__miaoyanSync?.scrollToLine(data.line);
+    if (data.type === 'scrollToHeading' && Number.isFinite(data.line) && data.line >= 0) window.__miaoyanSync?.scrollToHeading(data.line, typeof data.text === 'string' ? data.text : '');
+    else if (data.type === 'scrollToLine' && Number.isFinite(data.line) && data.line >= 0) window.__miaoyanSync?.scrollToLine(data.line);
     else if (data.type === 'plantuml-approve' && typeof data.source === 'string' && data.source.length <= 100000 && Number.isSafeInteger(data.index) && data.index >= 0) {
       var scope = _scope, generation = _renderGeneration;
       var code = document.querySelectorAll('#write .language-plantuml')[data.index];

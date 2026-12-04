@@ -1,4 +1,5 @@
 import { normalizeTheme } from './presets';
+import type { AppConfig } from '../types';
 import type { AppliedTheme, ThemeDefinition, ThemeTokenMap } from './types';
 
 const STYLE_ID = 'miaoyan-theme-vars';
@@ -10,6 +11,14 @@ function declarations(tokens: ThemeTokenMap): string {
   return Object.entries(tokens)
     .map(([key, value]) => `${key}: ${value};`)
     .join('\n');
+}
+
+export function applyFontVariables(fonts: Pick<AppConfig, 'ui_font_family' | 'content_font_family' | 'code_font_family'>): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.setProperty('--font-sans', fonts.ui_font_family);
+  root.style.setProperty('--font-content', fonts.content_font_family);
+  root.style.setProperty('--font-code', fonts.code_font_family);
 }
 
 export function themeCss(theme: ThemeDefinition): string {

@@ -20,7 +20,7 @@ import { SaveFailureBanner } from './components/shared/SaveFailureBanner';
 import type { OperationWarning } from './services/tauri-bridge';
 import { UnifiedTree } from './components/sidebar/UnifiedTree';
 import { formatMarkdown } from './services/formatter';
-import { createFolder, setAlwaysOnTop, getPendingOpenFiles, scanFolder, isCurrentScan, type ScanEvent } from './services/tauri-bridge';
+import { setAlwaysOnTop, getPendingOpenFiles, scanFolder, isCurrentScan, type ScanEvent } from './services/tauri-bridge';
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { flushLogs, log } from './services/logger';
 import { createDocumentCloseHandler, useNotesStore } from './stores/notes-store';
@@ -29,8 +29,8 @@ import { useEditorStore } from './stores/editor-store';
 import type { ViewMode } from './stores/editor-store';
 import { open } from '@tauri-apps/plugin-dialog';
 import i18n from './i18n';
-import { applyThemeToDocument, resolveIsDark, resolveTheme } from './theme';
-import { BrandLockup, FramelessBar, IS_MAC, MacTrafficLights, WindowsCaptionButtons } from './components/shared/WindowChrome';
+import { applyFontVariables, applyThemeToDocument, resolveIsDark, resolveTheme } from './theme';
+import { BrandLockup, FramelessBar, IS_MAC, MacTrafficLights, WindowsCaptionButtons, useWindowDrag } from './components/shared/WindowChrome';
 
 const Editor = lazy(() => import('./components/editor/Editor').then(module => ({ default: module.Editor })));
 const PdfViewer = lazy(() => import('./components/pdf/PdfViewer').then(module => ({ default: module.PdfViewer })));
@@ -173,16 +173,13 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
     updateConfig({ show_sidebar: !config.show_sidebar });
   };
 
-  const startDrag = (event: React.MouseEvent) => {
-    if ((event.target as HTMLElement).closest('button')) return;
-    void getCurrentWindow().startDragging();
-  };
+  const drag = useWindowDrag();
 
   return (
     <header
       className="app-titlebar h-[52px] flex items-center select-none flex-shrink-0"
       style={{ backgroundColor: 'var(--bg-secondary)', borderBottom: '1px solid var(--hairline)' }}
-      onMouseDown={startDrag}
+      {...drag}
     >
       <MacTrafficLights />
       <BrandLockup />
@@ -190,8 +187,8 @@ function Toolbar({ onOpenSettings, onTogglePresentation, onToggleExport, showExp
         <IconSidebar />
       </ToolbarButton>
       <span className="w-px h-4 mx-1" style={{ backgroundColor: 'var(--hairline)' }} />
-      <div className="app-doc-title" data-tauri-drag-region>{activeTitle}</div>
-      <div className="flex-1 h-full" data-tauri-drag-region />
+      <div className="app-doc-title">{activeTitle}</div>
+      <div className="flex-1 h-full" />
 
       {/* 右侧按钮组 - 不设置 drag-region */}
       {/* Order mirrors original MiaoYan: List → Format → Split → Preview → Presentation */}
@@ -235,14 +232,12 @@ function EditorPane() {
   const { config } = useSettingsStore();
   const [showBacklinks, setShowBacklinks] = useState(false);
 
-  const handleTocNavigate = (line: number) => {
+  const handleTocNavigate = (line: number, text: string) => {
     // Always try to scroll the editor (works in editor/split modes)
     window.dispatchEvent(new CustomEvent('editor-scroll-to-line', { detail: { line } }));
-    // Also directly scroll preview iframe (needed in preview mode where editor is hidden)
-    const iframe = document.querySelector('iframe[src^="/preview-app.html"]') as HTMLIFrameElement;
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.postMessage({ type: 'scrollToLine', line }, '*');
-    }
+    // Preview owns a private MessagePort; a direct window.postMessage is
+    // ignored by the sandboxed renderer. Route through Preview instead.
+    window.dispatchEvent(new CustomEvent('preview-scroll-to-heading', { detail: { line, text } }));
   };
 
   useEffect(() => {
@@ -648,6 +643,10 @@ function AppContent() {
   }, [config.theme, loaded, activeTheme]);
 
   useEffect(() => {
+    if (loaded) applyFontVariables(config);
+  }, [loaded, config.ui_font_family, config.content_font_family, config.code_font_family]);
+
+  useEffect(() => {
     if (config.language && config.language !== i18n.language) {
       i18n.changeLanguage(config.language);
     }
@@ -848,20 +847,10 @@ function AppContent() {
         }
         window.dispatchEvent(new CustomEvent('sidebar-focus-search'));
       }
-      // Cmd+Shift+N: create new folder
+      // Cmd+Shift+N: create new folder, then rename inline (no native prompt)
       if (mod && e.shiftKey && e.key === 'N') {
         e.preventDefault();
-        const name = prompt('New folder name:');
-        if (!name) return;
-        const parent = useNotesStore.getState().creationParent();
-        if (!parent) return;
-        try {
-          await useNotesStore.getState().withDocumentPathChange(`${parent}/${name}`, true, async () => {
-            const newPath = await createFolder(parent, name);
-            // 本地插行，避免为新增一个空目录触发全库重扫
-            window.dispatchEvent(new CustomEvent('folder-created', { detail: { path: newPath } }));
-          });
-        } catch (err) { console.error('Failed to create folder:', err); }
+        window.dispatchEvent(new CustomEvent('sidebar-new-folder'));
       }
       // Cmd+R: rename active note
       if (mod && !e.shiftKey && e.key === 'r') {
@@ -882,7 +871,7 @@ function AppContent() {
   if (!loaded) {
     return (
       <div className="h-screen flex items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
-        <span style={{ color: 'var(--text-tertiary)' }}>Loading...</span>
+        <span style={{ color: 'var(--text-tertiary)' }}>{t('common.loading')}</span>
       </div>
     );
   }

@@ -9,6 +9,17 @@ test('committed theme catalog matches the TypeScript presets', async () => {
   assert.deepEqual(await catalog(), asset);
 });
 
+test('built-in themes never own font settings', async () => {
+  const data = await catalog();
+  for (const theme of data.themes) {
+    for (const scope of ['shared', 'light', 'dark']) {
+      for (const key of ['--font-sans', '--font-content', '--font-code']) {
+        assert.ok(!(key in theme[scope]), `${theme.id} ${scope} must not define ${key}`);
+      }
+    }
+  }
+});
+
 test('catalog carries the three built-in themes with full token maps', async () => {
   const data = await catalog();
   assert.deepEqual(data.themes.map(theme => theme.id).sort(), ['apple', 'liquid-glass', 'paper-ink'].sort());

@@ -5,7 +5,8 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { html } from '@codemirror/lang-html';
 import { languages } from '@codemirror/language-data';
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput } from '@codemirror/language';
+import { syntaxHighlighting, defaultHighlightStyle, HighlightStyle, bracketMatching, indentOnInput } from '@codemirror/language';
+import { tags } from '@lezer/highlight';
 import { searchKeymap } from '@codemirror/search';
 import { documentRenameTarget, useNotesStore } from '../../stores/notes-store';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -23,6 +24,7 @@ import { headingCopyExtension } from './extensions/heading-copy';
 import { perfReport } from '../../services/perf';
 import { imagePreviewExtension } from './extensions/image-preview';
 import { ContextMenu } from './ContextMenu';
+import { useTranslation } from 'react-i18next';
 import { cleanTypography } from '../../services/typography-cleaner';
 import type { AppConfig } from '../../types';
 import { restoreEditorViewState, saveEditorViewState } from './editor-view-state';
@@ -30,6 +32,7 @@ import { restoreEditorViewState, saveEditorViewState } from './editor-view-state
 const historyCompartment = new Compartment();
 const themeCompartment = new Compartment();
 const langCompartment = new Compartment();
+const syntaxHighlightingCompartment = new Compartment();
 const readOnlyCompartment = new Compartment();
 const externalDocumentSync = Annotation.define<boolean>();
 const documentTransactionRevision = Annotation.define<number | null>();
@@ -69,13 +72,13 @@ function documentEditingExtension(path: string, onContent: (content: string, rev
   ];
 }
 
-function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' | 'line_spacing' | 'editor_font_family' | 'editor_font_size'>) {
+function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' | 'line_spacing' | 'content_font_family' | 'code_font_family' | 'editor_font_size'>) {
   // CodeMirror 官方文档：非零 letter-spacing 会强制行布局逐词测量宽度，
   // 大文档 + 折行下每次输入/滚动都显著变慢。排版收益（默认 0.5px 几乎
   // 不可见）远小于性能损失，故编辑器内始终不设置该属性；设置项保留，
   // 仅在值大于 0 时提示用户
   const contentStyle: Record<string, string> = {
-    fontFamily: config.editor_font_family,
+    fontFamily: config.content_font_family,
     padding: '16px 0',
     caretColor: 'var(--editor-text)',
   };
@@ -144,6 +147,15 @@ function getEditorTheme(isDark: boolean, config: Pick<AppConfig, 'line_height' |
   }, { dark: isDark });
 }
 
+function getSyntaxHighlighting(codeFontFamily: string) {
+  // 一个非 fallback 高亮器会取代默认高亮器；必须合并规则，
+  // 否则设置代码字体会让整个编辑器失去原有语法着色。
+  return syntaxHighlighting(HighlightStyle.define([
+    ...defaultHighlightStyle.specs,
+    { tag: tags.monospace, fontFamily: codeFontFamily },
+  ]));
+}
+
 export function Editor() {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -152,6 +164,7 @@ export function Editor() {
   const activeContent = useNotesStore((s) => s.activeContent);
   const activeRevision = useNotesStore((s) => s.getDocumentRevision(s.activeTabPath ?? ''));
   const activeIdentity = useNotesStore((s) => s.getDocumentSession(s.activeTabPath ?? '')?.identity ?? null);
+  const { t } = useTranslation();
   const readOnly = useNotesStore((s) => s.activeDocumentReadOnly);
   const encodingReadOnly = useNotesStore((s) => s.activeDocumentEncoding);
   const config = useSettingsStore((s) => s.config);
@@ -194,7 +207,7 @@ export function Editor() {
         // 大文档下会明显拖慢输入
         tabSnippets(),
         langCompartment.of(isHtmlFile ? html() : markdown({ base: markdownLanguage, codeLanguages: languages })),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        syntaxHighlightingCompartment.of(getSyntaxHighlighting(config.code_font_family)),
         wikilinks(),
         richPasteExtension(),
         filePasteExtension(() => activeNote?.path ?? null),
@@ -285,10 +298,11 @@ export function Editor() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch({
-      effects: themeCompartment.reconfigure(getEditorTheme(isDark, config)),
-    });
-  }, [isDark, config.line_height, config.line_spacing, config.editor_font_family, config.editor_font_size]);
+    view.dispatch({ effects: [
+      themeCompartment.reconfigure(getEditorTheme(isDark, config)),
+      syntaxHighlightingCompartment.reconfigure(getSyntaxHighlighting(config.code_font_family)),
+    ] });
+  }, [isDark, config.line_height, config.line_spacing, config.content_font_family, config.code_font_family, config.editor_font_size]);
 
   // TOC / Preview → Editor scroll, sharing one cancellable echo-suppression reset.
   useEffect(() => {
@@ -422,7 +436,7 @@ export function Editor() {
       <div className="h-full flex items-center justify-center empty-state" style={{ backgroundColor: 'var(--bg-secondary)' }}>
         <div className="text-center">
           <p className="text-4xl font-light" style={{ color: 'var(--text-primary)' }}>MiaoYan</p>
-          <p className="text-sm mt-2" style={{ color: 'var(--text-tertiary)' }}>Select a note or create a new one</p>
+          <p className="text-sm mt-2" style={{ color: 'var(--text-tertiary)' }}>{t('editor.selectNote')}</p>
         </div>
       </div>
     );

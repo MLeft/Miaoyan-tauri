@@ -12,6 +12,15 @@ function defaults() {
   return useSettingsStore.getState().config;
 }
 
+test('font scopes are writable while legacy editor and preview fonts are hidden', () => {
+  for (const key of ['ui_font_family', 'content_font_family', 'code_font_family']) {
+    assert.ok(spec.mcpWritable.includes(key), `${key} must be writable`);
+  }
+  for (const key of ['editor_font_family', 'preview_font_family']) {
+    assert.ok(!spec.mcpWritable.includes(key), `${key} must be migration-only`);
+  }
+});
+
 test('numeric and choice rules only reference real settings keys', () => {
   const config = defaults();
   for (const key of [...Object.keys(spec.numeric), ...Object.keys(spec.choices)]) {

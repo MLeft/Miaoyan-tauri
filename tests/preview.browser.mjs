@@ -61,6 +61,7 @@ export async function openPreviewFixture() {
       await act(async () => { await store().selectNote(note(path)); root.render(React.createElement(Preview)); });
     },
     async edit(content) { await act(async () => store().updateDocumentContent(store().activeNote.path, content, store().getDocumentRevision(store().activeNote.path))); },
+    async setFonts(content, code) { await act(async () => useSettingsStore.setState(state => ({ config: { ...state.config, content_font_family: content, code_font_family: code } }))); },
     async release(key, value) { await act(async () => { gates.get(key)(value); gates.delete(key); }); },
     failWrite(value) { failWrite = value; },
     async cleanup() {
@@ -111,14 +112,18 @@ export async function runPreviewBrowser(send, sessionId, only) {
   const cases = [];
   const run = async (name, body) => {
     if (only && only !== name) return;
-    await evaluate("import('/tests/preview.browser.mjs').then(m => m.openPreviewFixture())");
-    try { await pause(750); await body(); cases.push(name); }
+    try {
+      await evaluate("import('/tests/preview.browser.mjs').then(m => m.openPreviewFixture())");
+      await pause(750); await body(); cases.push(name);
+    }
     catch (error) {
       const diagnostics = await frame("return {html:document.getElementById('write').innerHTML.slice(0,500),scope:window._scope,purify:typeof window.DOMPurify,needed:window._neededLibs}").catch(() => null);
       const alerts = await evaluate("Array.from(document.querySelectorAll('[role=alert]')).map(el=>el.textContent)");
       throw new Error(`${error.message}; ${JSON.stringify({ diagnostics, alerts })}`);
     }
-    finally { await evaluate('window.__previewFixture.cleanup()'); }
+    finally {
+      if (await evaluate('!!window.__previewFixture').catch(() => false)) await evaluate('window.__previewFixture.cleanup()');
+    }
   };
   await run('empty-and-path-snapshot', async () => {
     await evaluate("window.__previewFixture.edit('')"); await pause(500);
@@ -154,6 +159,26 @@ export async function runPreviewBrowser(send, sessionId, only) {
       const css=[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules]}catch{return []}}).map(r=>r.cssText).find(t=>t.includes('TsangerJinKai02-W04')&&t.includes('src'))||'';
       return {chain:getComputedStyle(document.body).fontFamily.includes('TsangerJinKai02-W04'),status:face?face.status:'missing',inline:css.includes('data:font/woff2')}`);
     assert(font.chain && font.status === 'loaded' && font.inline, `Preview body font missing or blocked in the sandbox: ${JSON.stringify(font)}`);
+  });
+  await run('content-and-code-fonts-stay-independent', async () => {
+    await evaluate("window.__previewFixture.select('C:/preview-fixture/fonts.md', '<p>body</p><pre><code>const x = 1;</code></pre>')");
+    await evaluate("window.__previewFixture.setFonts('Georgia', 'Courier New')");
+    await pause(500);
+    const font = await frame("return {body:getComputedStyle(document.body).fontFamily,code:getComputedStyle(document.querySelector('#write pre code')).fontFamily}");
+    assert(font.body === 'Georgia' && font.code.replace(/["']/g, '') === 'Courier New', `Preview font scopes mixed: ${JSON.stringify(font)}`);
+  });
+  await run('toc-heading-scrolls-through-message-port', async () => {
+    const payload = 'toc-payload';
+    const html = '<h1>TOC fixture</h1>' + '<p>filler</p>'.repeat(40) + '<h2>Target heading</h2>' + '<p>tail</p>'.repeat(10);
+    await evaluate(`window.__previewFixture.parsedHtml.set(${JSON.stringify(payload)}, ${JSON.stringify(html)})`);
+    await evaluate(`window.__previewFixture.select('C:/preview-fixture/toc.md', ${JSON.stringify(payload)})`);
+    await pause(700);
+    await evaluate("window.dispatchEvent(new CustomEvent('preview-scroll-to-heading',{detail:{line:42,text:'Target heading'}}))");
+    await pause(900);
+    const result = await frame(`return (() => { const h=[...document.querySelectorAll('#write h2')].find(x=>x.textContent==='Target heading'); return { y:Math.round(scrollY), top:h?Math.round(h.getBoundingClientRect().top):null }; })()`);
+    assert(result.y > 100, `TOC heading did not scroll the preview: ${JSON.stringify(result)}`);
+    assert(result.top !== null && result.top >= 0 && result.top < 760, `TOC heading not visible after scroll: ${JSON.stringify(result)}`);
+    await evaluate("window.__previewFixture.select('C:/preview-fixture/a.md','<p>first</p>')");
   });
   await run('annotations-races-and-failure', async () => {
     await evaluate("window.__previewFixture.gates.set('C:/preview-fixture/slow.md', true); window.__previewFixture.select('C:/preview-fixture/slow.md','slow')");

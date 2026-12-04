@@ -18,7 +18,8 @@ interface SettingsState {
   applyExternalConfig: (config: AppConfig) => void;
 }
 
-const CONTENT_FONT_STACK = "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif";
+const UI_FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const CONTENT_FONT_STACK = "'TsangerJinKai02-W04', 'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif";
 
 const defaultConfig: AppConfig = {
   storage_path: '',
@@ -30,6 +31,8 @@ const defaultConfig: AppConfig = {
   editor_font_size: 16,
   preview_font_family: CONTENT_FONT_STACK,
   preview_font_size: 16,
+  ui_font_family: UI_FONT_STACK,
+  content_font_family: CONTENT_FONT_STACK,
   code_font_family: 'Menlo, monospace',
   show_sidebar: true,
   show_notes_list: true,
@@ -68,7 +71,7 @@ function invalidSetting(partial: Partial<AppConfig>): string | null {
   for (const [key, choices] of Object.entries(choiceSettings)) {
     if (key in partial && !choices.includes(partial[key as keyof AppConfig] as string)) return key;
   }
-  for (const key of ['editor_font_family', 'preview_font_family', 'code_font_family'] as const) {
+  for (const key of ['ui_font_family', 'content_font_family', 'code_font_family'] as const) {
     if (key in partial && (typeof partial[key] !== 'string' || !partial[key]!.trim())) return key;
   }
   if ('theme_id' in partial && (typeof partial.theme_id !== 'string' || !partial.theme_id.trim())) return 'theme_id';
@@ -96,17 +99,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       set({ loaded: false });
       try {
         let config = await getConfig();
-        // The mono editor font was a port artifact, not a deliberate choice;
-        // migrate that exact legacy default to the signature Kai font once.
-        // The preview font used to be a dead system-ui default; align it with
-        // the signature content face and make the setting actually apply.
         let migrated = false;
-        if (config.editor_font_family === 'ui-monospace') {
-          config = { ...config, editor_font_family: defaultConfig.editor_font_family };
+        // One-time migration for clients that still return the legacy schema.
+        if (!config.content_font_family?.trim()) {
+          const preview = config.preview_font_family?.trim();
+          const editor = config.editor_font_family?.trim();
+          const content = preview && preview !== 'system-ui' ? config.preview_font_family
+            : editor && editor !== 'ui-monospace' ? config.editor_font_family : defaultConfig.content_font_family;
+          config = { ...config, content_font_family: content };
           migrated = true;
         }
-        if (config.preview_font_family === 'system-ui') {
-          config = { ...config, preview_font_family: defaultConfig.preview_font_family };
+        if (!config.ui_font_family?.trim()) {
+          config = { ...config, ui_font_family: defaultConfig.ui_font_family };
           migrated = true;
         }
         if (!config.theme_id) config = { ...config, theme_id: defaultConfig.theme_id };

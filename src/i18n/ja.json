@@ -12,7 +12,8 @@
     "folders": "フォルダ",
     "allNotes": "すべてのノート",
     "newFolder": "新しいフォルダ名：",
-    "importMarkdown": "Markdown をインポート"
+    "importMarkdown": "Markdown をインポート",
+    "untitledFolder": "新しいフォルダ"
   },
   "notesList": {
     "search": "検索...",
@@ -88,7 +89,8 @@
     "storagePath": "ノートの場所",
     "theme": "外観",
     "language": "言語",
-    "fontFamily": "フォント",
+    "fontFamily": "本文フォント",
+    "uiFont": "UIフォント",
     "fontSize": "フォントサイズ",
     "autoSaveInterval": "自動保存間隔",
     "splitMode": "編集モード",
@@ -299,7 +301,8 @@
   },
   "toc": {
     "title": "目次",
-    "empty": "見出しがありません"
+    "empty": "見出しがありません",
+    "close": "閉じる"
   },
   "trash": {
     "title": "ごみ箱",
@@ -313,5 +316,8 @@
     "emptied": "ごみ箱を空にしました",
     "emptyFailed": "ごみ箱を空にできませんでした",
     "close": "閉じる"
+  },
+  "common": {
+    "loading": "読み込み中…"
   }
 }

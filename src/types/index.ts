@@ -35,10 +35,14 @@ export interface AppConfig {
   theme_id: string;
   custom_themes: ThemeDefinition[];
   language: string;
+  /** @deprecated Migration compatibility only; use content_font_family. */
   editor_font_family: string;
   editor_font_size: number;
+  /** @deprecated Migration compatibility only; use content_font_family. */
   preview_font_family: string;
   preview_font_size: number;
+  ui_font_family: string;
+  content_font_family: string;
   code_font_family: string;
   show_sidebar: boolean;
   show_notes_list: boolean;

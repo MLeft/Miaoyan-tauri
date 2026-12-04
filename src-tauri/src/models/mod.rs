@@ -43,10 +43,16 @@ pub struct AppConfig {
     #[serde(default = "default_custom_themes")]
     pub custom_themes: serde_json::Value,
     pub language: String,
+    #[serde(default)]
     pub editor_font_family: String,
     pub editor_font_size: u32,
+    #[serde(default)]
     pub preview_font_family: String,
     pub preview_font_size: u32,
+    #[serde(default = "default_ui_font_family")]
+    pub ui_font_family: String,
+    #[serde(default = "default_content_font_family")]
+    pub content_font_family: String,
     pub code_font_family: String,
     pub show_sidebar: bool,
     pub show_notes_list: bool,
@@ -100,6 +106,8 @@ impl Default for AppConfig {
             editor_font_size: 16,
             preview_font_family: "system-ui".to_string(),
             preview_font_size: 16,
+            ui_font_family: default_ui_font_family(),
+            content_font_family: default_content_font_family(),
             code_font_family: "Menlo, monospace".to_string(),
             show_sidebar: true,
             show_notes_list: true,
@@ -124,6 +132,14 @@ impl Default for AppConfig {
             s3_public_base: String::new(),
         }
     }
+}
+
+pub fn default_ui_font_family() -> String {
+    "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif".to_string()
+}
+
+pub fn default_content_font_family() -> String {
+    "'TsangerJinKai02-W04', 'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif".to_string()
 }
 
 fn default_button_display() -> String {

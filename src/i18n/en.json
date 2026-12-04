@@ -12,7 +12,8 @@
     "folders": "Folders",
     "allNotes": "All Notes",
     "newFolder": "New folder name:",
-    "importMarkdown": "Import Markdown"
+    "importMarkdown": "Import Markdown",
+    "untitledFolder": "New Folder"
   },
   "notesList": {
     "search": "Search...",
@@ -88,7 +89,8 @@
     "storagePath": "Storage Path",
     "theme": "Theme",
     "language": "Language",
-    "fontFamily": "Font Family",
+    "fontFamily": "Content Font",
+    "uiFont": "Interface Font",
     "fontSize": "Font Size",
     "autoSaveInterval": "Auto Save Interval",
     "splitMode": "Edit Mode",
@@ -299,7 +301,8 @@
   },
   "toc": {
     "title": "Contents",
-    "empty": "No headings found"
+    "empty": "No headings found",
+    "close": "Close"
   },
   "trash": {
     "title": "Trash",
@@ -313,5 +316,8 @@
     "emptied": "Trash emptied",
     "emptyFailed": "Could not empty trash",
     "close": "Close"
+  },
+  "common": {
+    "loading": "Loading…"
   }
 }

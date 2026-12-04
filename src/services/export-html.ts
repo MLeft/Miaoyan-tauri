@@ -9,6 +9,7 @@ export interface ExportHtmlInput {
   assets: ExportAssets;
   themeCss: string;
   fontFamily: string;
+  codeFontFamily?: string;
   fontSize: number;
 }
 
@@ -35,8 +36,9 @@ export function buildExportHtml(input: ExportHtmlInput): string {
 <title>${input.title.replace(/</g, '&lt;')}</title>
 <style>
 ${input.themeCss}
+:root { --text-font: ${JSON.stringify(input.fontFamily)}; --code-text-font: ${JSON.stringify(input.codeFontFamily ?? 'Menlo, monospace')}; }
 html, body { background: var(--bg-color); color: var(--text-color); margin: 0; padding: 0; }
-body { font-family: ${JSON.stringify(input.fontFamily)}, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; }
+body { font-family: var(--text-font), -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; }
 #write { max-width: 760px; margin: 0 auto; padding: 40px 24px 80px; }
 ${css}
 </style>

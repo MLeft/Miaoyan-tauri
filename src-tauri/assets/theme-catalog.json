@@ -7,9 +7,6 @@
       "description": "暖纸、暖墨、沙色选择；MiaoYan 的默认签名。",
       "builtIn": true,
       "shared": {
-        "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
-        "--font-content": "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif",
-        "--font-code": "'Cascadia Code', Consolas, 'SF Mono', 'JetBrains Mono', monospace",
         "--radius-selection": "8px",
         "--radius-field": "8px",
         "--radius-float": "10px",
@@ -163,9 +160,6 @@
       "description": "系统蓝、白面板、SF / PingFang 的系统感。",
       "builtIn": true,
       "shared": {
-        "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
-        "--font-content": "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif",
-        "--font-code": "'Cascadia Code', Consolas, 'SF Mono', 'JetBrains Mono', monospace",
         "--radius-selection": "10px",
         "--radius-field": "10px",
         "--radius-float": "12px",
@@ -319,9 +313,6 @@
       "description": "半透明面板、渐变背景、柔光与更大的圆角。",
       "builtIn": true,
       "shared": {
-        "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
-        "--font-content": "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif",
-        "--font-code": "'Cascadia Code', Consolas, 'SF Mono', 'JetBrains Mono', monospace",
         "--radius-selection": "12px",
         "--radius-field": "12px",
         "--radius-float": "16px",

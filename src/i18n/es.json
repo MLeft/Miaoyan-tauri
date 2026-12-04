@@ -12,7 +12,8 @@
     "folders": "Carpetas",
     "allNotes": "Todas las notas",
     "newFolder": "Nombre de la nueva carpeta:",
-    "importMarkdown": "Importar Markdown"
+    "importMarkdown": "Importar Markdown",
+    "untitledFolder": "Nueva carpeta"
   },
   "notesList": {
     "search": "Buscar...",
@@ -88,7 +89,8 @@
     "storagePath": "Ruta de almacenamiento",
     "theme": "Tema",
     "language": "Idioma",
-    "fontFamily": "Familia tipográfica",
+    "fontFamily": "Fuente del contenido",
+    "uiFont": "Fuente de la interfaz",
     "fontSize": "Tamaño de fuente",
     "autoSaveInterval": "Intervalo de autoguardado",
     "splitMode": "Modo de edición",
@@ -299,7 +301,8 @@
   },
   "toc": {
     "title": "Contenido",
-    "empty": "No se encontraron títulos"
+    "empty": "No se encontraron títulos",
+    "close": "Cerrar"
   },
   "trash": {
     "title": "Papelera",
@@ -313,5 +316,8 @@
     "emptied": "Papelera vaciada",
     "emptyFailed": "No se pudo vaciar",
     "close": "Cerrar"
+  },
+  "common": {
+    "loading": "Cargando…"
   }
 }

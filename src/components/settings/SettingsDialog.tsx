@@ -32,6 +32,7 @@ export function SettingsDialog({ onClose }: Props) {
   const [cloudInfo, setCloudInfo] = useState<CloudSyncInfo | null>(null);
   const isWindows = navigator.userAgent.includes('Windows');
   const [mdAssociated, setMdAssociated] = useState(false);
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const dragState = useRef<{ dx: number; dy: number; width: number; height: number } | null>(null);
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -39,6 +40,8 @@ export function SettingsDialog({ onClose }: Props) {
     const panel = dialogRef.current;
     if (!panel) return;
     const rect = panel.getBoundingClientRect();
+    // 初始由 margin:auto 居中；拖动后切换到固定坐标，避免 transform 与入场动画冲突。
+    setPosition({ left: rect.left, top: rect.top });
     dragState.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top, width: rect.width, height: rect.height };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -48,9 +51,7 @@ export function SettingsDialog({ onClose }: Props) {
     if (!drag || !panel) return;
     const x = Math.min(Math.max(0, event.clientX - drag.dx), window.innerWidth - drag.width);
     const y = Math.min(Math.max(0, event.clientY - drag.dy), window.innerHeight - drag.height);
-    panel.style.left = `${x}px`;
-    panel.style.top = `${y}px`;
-    panel.style.right = 'auto';
+    setPosition({ left: x, top: y });
   };
   const endDrag = () => { dragState.current = null; };
 
@@ -60,13 +61,16 @@ export function SettingsDialog({ onClose }: Props) {
       .catch(() => {});
   }, []);
 
-  // 浮动设置窗：只在挂载时接管焦点；Esc 在任意焦点位置都能关闭。
+  // 浮动设置窗：只在挂载时接管焦点；关闭/卸载时把焦点还给打开它的按钮。
   useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
   }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       onClose();
@@ -132,8 +136,9 @@ export function SettingsDialog({ onClose }: Props) {
       className="app-surface dialog-content"
       style={{
         position: 'fixed',
-        top: 64,
-        right: 40,
+        ...(position
+          ? { left: position.left, top: position.top, right: 'auto', bottom: 'auto', margin: 0 }
+          : { inset: 0, margin: 'auto' }),
         width: 680,
         height: 560,
         maxWidth: 'calc(100vw - 32px)',
@@ -286,6 +291,13 @@ export function SettingsDialog({ onClose }: Props) {
                   />
                 </Row>
 
+                <Row label={`${t('settings.uiFont')}:`}>
+                  <MacInput
+                    value={config.ui_font_family}
+                    onChange={(v) => updateConfig({ ui_font_family: v })}
+                  />
+                </Row>
+
                 <Row label={`${t('settings.language')}:`}>
                   <MacSelect
                     value={config.language}
@@ -380,8 +392,8 @@ export function SettingsDialog({ onClose }: Props) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
                 <Row label={`${t('settings.fontFamily')}:`}>
                   <MacInput
-                    value={config.editor_font_family}
-                    onChange={(v) => updateConfig({ editor_font_family: v })}
+                    value={config.content_font_family}
+                    onChange={(v) => updateConfig({ content_font_family: v })}
                   />
                 </Row>
                 <Row label={`${t('settings.fontSize')}:`}>
@@ -453,12 +465,6 @@ export function SettingsDialog({ onClose }: Props) {
 
             {activeTab === 'editor' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: ROW_GAP }}>
-                <Row label={`${t('settings.previewFont')}:`}>
-                  <MacInput
-                    value={config.preview_font_family}
-                    onChange={(v) => updateConfig({ preview_font_family: v })}
-                  />
-                </Row>
                 <Row label={`${t('settings.previewFontSize')}:`}>
                   <MacInput
                     type="number"

@@ -81,6 +81,37 @@ export async function openSearchFixture(size = notes.length) {
   mount.querySelector('input').focus();
 }
 
+export async function checkNarrowSearchLayout() {
+  const { default: i18n } = await import('../src/i18n');
+  const f = window.__searchFixture;
+  const sidebar = f.mount.querySelector('.app-sidebar');
+  const search = sidebar.querySelector('input[type="text"]');
+  const searchBox = search.parentElement;
+  const row = searchBox.parentElement;
+  const buttons = [i18n.t('sidebar.importMarkdown'), i18n.t('trash.title'), i18n.t('search.filter')]
+    .map(label => [...row.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === label));
+  f.mount.style.width = '350px';
+  await new Promise(requestAnimationFrame);
+  const wideWidth = search.getBoundingClientRect().width;
+  f.mount.style.width = '160px';
+  await new Promise(requestAnimationFrame);
+  const sidebarRect = sidebar.getBoundingClientRect();
+  const searchRect = searchBox.getBoundingClientRect();
+  for (const button of buttons) {
+    if (!button) throw new Error('A search action button is missing');
+    const rect = button.getBoundingClientRect();
+    if (rect.width !== 26 || rect.left < sidebarRect.left || rect.right > sidebarRect.right + 0.5) {
+      throw new Error(`Search action left the narrow sidebar: label=${button?.getAttribute('aria-label')}, sidebar=${JSON.stringify(sidebarRect)}, button=${JSON.stringify(rect)}`);
+    }
+  }
+  const narrowWidth = search.getBoundingClientRect().width;
+  if (narrowWidth >= wideWidth) throw new Error(`Search input did not shrink with the sidebar: wide=${wideWidth}, narrow=${narrowWidth}`);
+  if (searchRect.left < sidebarRect.left || searchRect.right > sidebarRect.right + 0.5 || searchRect.width <= 0) {
+    throw new Error(`Search box did not fit the narrow sidebar: sidebar=${JSON.stringify(sidebarRect)}, search=${JSON.stringify(searchRect)}`);
+  }
+  return { passed: true, narrowSidebar: 160, wideSearchWidth: wideWidth, narrowSearchWidth: narrowWidth, actionButtonsVisible: true };
+}
+
 export async function waitForPendingSearch() {
   await until(() => window.__searchFixture.calls.some(call => call.command === 'search_notes'), 'No native search was in flight');
   window.__searchFixture.mount.querySelector('input').select();

@@ -1,14 +1,8 @@
 import type { AppConfig } from '../types';
 import type { ThemeDefinition, ThemeTokenMap } from './types';
 
-const UI_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-const CONTENT_FONT = "'TsangerJinKai02', 'Kaiti SC', 'STKaiti', 'KaiTi', 'PingFang SC', serif";
-const CODE_FONT = "'Cascadia Code', Consolas, 'SF Mono', 'JetBrains Mono', monospace";
 
 const PAPER_SHARED: ThemeTokenMap = {
-  '--font-sans': UI_FONT,
-  '--font-content': CONTENT_FONT,
-  '--font-code': CODE_FONT,
   '--radius-selection': '8px',
   '--radius-field': '8px',
   '--radius-float': '10px',

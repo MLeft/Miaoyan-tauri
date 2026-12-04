@@ -39,8 +39,10 @@ export async function testManualUpdateStartup(failConfig = false) {
   const [React, { createRoot }, { default: App }, { useSettingsStore }] = await Promise.all([
     import('react'), import('react-dom/client'), import('../src/App'), import('../src/stores/settings-store'),
   ]);
+  await import('../src/styles/globals.css');
   const previousConfig = useSettingsStore.getState().config;
-  config = { ...previousConfig, storage_path: 'C:/app-shell-fixture', extra_folders: [], debug_log: false, auto_save_interval: 0, language: 'en' };
+  config = { ...previousConfig, storage_path: 'C:/app-shell-fixture', extra_folders: [], debug_log: false, auto_save_interval: 0, language: 'en',
+    ui_font_family: 'Arial', content_font_family: 'Georgia', code_font_family: 'Courier New' };
   const mount = document.createElement('div');
   mount.style.cssText = 'position:fixed;inset:0';
   document.body.append(mount);
@@ -60,7 +62,17 @@ export async function testManualUpdateStartup(failConfig = false) {
     await new Promise(resolve => setTimeout(resolve, 3200));
     if (calls.some(command => command.startsWith('plugin:updater|'))) throw new Error('Manual update mode still invokes the native updater at startup');
     if (performance.getEntriesByType('resource').some(entry => entry.name.includes('/src/components/editor/Editor.tsx'))) throw new Error('Empty startup still loads the CodeMirror editor');
-    return { passed: true, manualUpdatesOnly: true, emptyStartupDefersEditor: true };
+    const fonts = () => ({
+      ui: getComputedStyle(document.body).fontFamily,
+      content: getComputedStyle(document.querySelector('.app-sidebar')).fontFamily,
+      code: document.documentElement.style.getPropertyValue('--font-code'),
+    });
+    const initial = fonts();
+    if (initial.ui !== 'Arial' || initial.content !== 'Georgia' || initial.code !== 'Courier New') throw new Error(`Font scopes did not reach the shell: ${JSON.stringify(initial)}`);
+    useSettingsStore.setState(state => ({ config: { ...state.config, theme_id: 'liquid-glass', theme: 'dark' } }));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    if (JSON.stringify(fonts()) !== JSON.stringify(initial)) throw new Error('Theme application overwrote configured font scopes');
+    return { passed: true, manualUpdatesOnly: true, emptyStartupDefersEditor: true, fontScopesIsolated: true, themePreservesFonts: true };
   } finally {
     root.unmount();
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -70,6 +82,41 @@ export async function testManualUpdateStartup(failConfig = false) {
     else window.__TAURI_INTERNALS__ = previous;
     if (previousEvents === undefined) delete window.__TAURI_EVENT_PLUGIN_INTERNALS__;
     else window.__TAURI_EVENT_PLUGIN_INTERNALS__ = previousEvents;
+  }
+}
+
+export async function testTocContentFont() {
+  const [React, { createRoot }, { TableOfContents }, { useSettingsStore }, { useNotesStore }, { useEditorStore }] = await Promise.all([
+    import('react'), import('react-dom/client'), import('../src/components/shared/TableOfContents'), import('../src/stores/settings-store'), import('../src/stores/notes-store'), import('../src/stores/editor-store'),
+  ]);
+  await import('../src/styles/globals.css');
+  const previousConfig = useSettingsStore.getState().config;
+  const previousContentFont = document.documentElement.style.getPropertyValue('--font-content');
+  const previousContent = useNotesStore.getState().activeContent;
+  const mount = document.createElement('div');
+  document.body.append(mount);
+  const root = createRoot(mount);
+  try {
+    useSettingsStore.setState(state => ({ config: { ...state.config, content_font_family: 'Georgia' } }));
+    document.documentElement.style.setProperty('--font-content', 'Georgia');
+    useNotesStore.setState({ activeContent: '# Heading\n\nBody' });
+    root.render(React.createElement(TableOfContents, { onNavigate() {}, onClose() {} }));
+    await until(() => mount.textContent.includes('Heading'), 'Populated TOC did not render');
+    const toc = mount.querySelector('.app-toc');
+    if (!toc) throw new Error('Populated TOC is missing the content-font scope class');
+    if (getComputedStyle(toc).fontFamily !== 'Georgia') throw new Error('Populated TOC did not use the configured content font');
+    const { default: i18n } = await import('../src/i18n');
+    const { act } = await import('react');
+    await act(async () => useNotesStore.setState({ activeContent: 'Body without headings' }));
+    await until(() => mount.textContent.includes(i18n.t('toc.empty')), 'Populated TOC did not return to its empty state');
+    return { passed: true, populatedTocContentFont: true, populatedToEmptyDoesNotChangeHooks: true };
+  } finally {
+    root.unmount();
+    mount.remove();
+    useSettingsStore.setState({ config: previousConfig });
+    useNotesStore.setState({ activeContent: previousContent });
+    document.documentElement.style.setProperty('--font-content', previousContentFont);
+    useEditorStore.getState().setViewMode('editor');
   }
 }
 

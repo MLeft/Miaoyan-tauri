@@ -45,7 +45,7 @@ function themeCss(): string {
   const theme = getAppliedTheme()?.theme ?? resolveTheme(config);
   const light = previewThemeMaps(theme).light;
   const vars = Object.entries(light).map(([key, value]) => `${key}: ${value};`).join('\n');
-  return `:root{${vars}--text-font:${config.preview_font_family};}\nhtml,body{font-size:${config.preview_font_size}px;line-height:1.64;letter-spacing:0.02em;}`;
+  return `:root{${vars}--text-font:${config.content_font_family};--code-text-font:${config.code_font_family};}\nhtml,body{font-size:${config.preview_font_size}px;line-height:1.64;letter-spacing:0.02em;}`;
 }
 
 export function ExportMenu({ onClose, showToast }: Props) {
@@ -70,7 +70,8 @@ export function ExportMenu({ onClose, showToast }: Props) {
         body,
         assets,
         themeCss: themeCss(),
-        fontFamily: useSettingsStore.getState().config.preview_font_family,
+        fontFamily: useSettingsStore.getState().config.content_font_family,
+        codeFontFamily: useSettingsStore.getState().config.code_font_family,
         fontSize: useSettingsStore.getState().config.preview_font_size,
       });
       const path = await save({

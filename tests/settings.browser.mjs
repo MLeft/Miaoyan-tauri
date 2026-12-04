@@ -10,6 +10,7 @@ let fixture;
 
 export async function openSettingsFixture() {
   await i18n.changeLanguage('en');
+  window.scrollTo(0, 0);
   const previousButton = document.createElement('button');
   previousButton.textContent = 'Previous focus';
   document.body.append(previousButton);
@@ -33,7 +34,7 @@ export async function openSettingsFixture() {
     },
   };
   useSettingsStore.setState((state) => ({
-    config: { ...state.config, theme: 'system', language: 'en' },
+    config: { ...state.config, theme: 'system', language: 'en', editor_font_size: 15, preview_font_size: 15 },
     saveStatus: 'idle', saveError: null,
   }));
   fixture.root.render(React.createElement(SettingsDialog, { onClose() {
@@ -43,6 +44,33 @@ export async function openSettingsFixture() {
   await until(() => mount.querySelector('select'), 'Settings dialog did not render');
   await Promise.all(mount.getAnimations({ subtree: true }).map((animation) => animation.finished));
   return { opened: true };
+}
+
+export function verifySettingsCentered() {
+  const panel = fixture.mount.querySelector('[role="dialog"]');
+  const rect = panel.getBoundingClientRect();
+  const dx = Math.abs(rect.left + rect.width / 2 - window.innerWidth / 2);
+  const dy = Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
+  if (dx > 1 || dy > 1) throw new Error(`Settings dialog is not centered: offset=(${dx},${dy}), rect=${JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height })}`);
+  return { passed: true, centered: true };
+}
+
+export function settingsDragStart() {
+  const panel = fixture.mount.querySelector('[role="dialog"]');
+  const rect = panel.getBoundingClientRect();
+  fixture.dragStart = { left: rect.left, top: rect.top };
+  const point = { x: rect.left + 20, y: rect.top + 26 };
+  return point;
+}
+
+export function verifySettingsDragged() {
+  const panel = fixture.mount.querySelector('[role="dialog"]');
+  const rect = panel.getBoundingClientRect();
+  const dx = rect.left - fixture.dragStart.left;
+  const dy = rect.top - fixture.dragStart.top;
+  if (Math.abs(dx - 120) > 1 || Math.abs(dy - 40) > 1) throw new Error(`Settings dialog jumped while dragging: delta=(${dx},${dy})`);
+  if (panel.style.margin !== '0px') throw new Error(`Settings dialog kept its centering margin after dragging: ${panel.style.margin}`);
+  return { passed: true, draggedWithoutJump: true };
 }
 
 export function focusThemeControl() {
